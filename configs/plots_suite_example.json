@@ -1,0 +1,321 @@
+{
+  "defaults": {
+    "results_dir": "analysis/pipeline/data",
+    "plots_dir": "analysis/pipeline/plots",
+    "metric": "cosine",
+    "window": "500_3500",
+    "pred_range": "500_3500",
+    "setup": "any",
+    "aggregate": "mean",
+    "bootstrap_iters": 1000,
+    "bootstrap_ci": 95.0,
+    "bootstrap_seed": 0,
+    "error_mode": "fold"
+  },
+  "plots_runs": [
+    {
+      "name": "heatmaps",
+      "options": {
+        "models": [
+          "xtb_calc",
+          "dft_calc",
+          "mpnn_pretrained_mpnn_e128_h256_s32_m4",
+          "dimenet_pretrained_dimenet_e128_h256_s32_b6"
+        ],
+        "results_dir": "analysis/pipeline/fixed_test_data",
+        "plots": [
+          "heatmap",
+          "heatmap_phase"
+        ]
+      }
+    },
+    {
+      "name": "heatmaps_sis",
+      "options": {
+        "models": [
+          "xtb_calc",
+          "dft_calc",
+          "mpnn_pretrained_mpnn_e128_h256_s32_m4",
+          "dimenet_pretrained_dimenet_e128_h256_s32_b6"
+        ],
+        "results_dir": "analysis/pipeline/fixed_test_data",
+        "metric": "sis",
+        "plots": [
+          "heatmap",
+          "heatmap_phase"
+        ]
+      }
+    }
+  ],
+  "command_defaults": {
+    "cwd": "src/pasgen/analysis/pipeline"
+  },
+  "command_runs": [
+    {
+      "name": "computational_costs",
+      "command": "python computational_costs.py plot --data computational_costs.json --output plots/computational_costs.pdf"
+    }
+  ],
+  "top1_pca_pls_defaults": {
+    "ranks_csv": "analysis/pipeline/data/true_ranks.csv",
+    "desc_csv": "analysis/top_bottom_mols/descriptor_table.csv",
+    "output_dir": "analysis/pipeline/plots/pca_pls"
+  },
+  "top1_pca_pls_runs": [
+    {
+      "name": "top1_pca_pls_reciprocal_rank",
+      "options": {
+        "target_type": "reciprocal_rank",
+        "models": [
+          "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds",
+          "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds"
+        ]
+      }
+    },
+    {
+      "name": "top1_pca_pls_top1",
+      "options": {
+        "target_type": "top1",
+        "models": [
+          "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds",
+          "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds"
+        ]
+      }
+    }
+  ],
+  "model_comparison_runs": [
+    {
+      "name": "case_study_comparison",
+      "true_id": [5852, 56, 477, 554, 12510, 23],
+      "combined_output": "analysis/pipeline/plots/comparison_plots/case_study.pdf",
+      "structure_coords": [
+        "0.55,0.5",
+        "0.25,0.55",
+        "0.7,0.55",
+        "0.3,0.7",
+        "0.6,0.5",
+        "0.65,0.6"
+      ],
+      "structure_zooms": [0.55, 0.65, 0.6, 0.6, 0.58, 0.65],
+      "info-box-coords": [
+        "0.25,0.98",
+        "0.98,0.98",
+        "0.98,0.98",
+        "0.98,0.98",
+        "0.98,0.98",
+        "0.98,0.98"
+      ],
+      "overwrite": true,
+      "subplot-labels": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ]
+    }
+  ],
+  "figures": [
+    {
+      "name": "topk_two_panel",
+      "output": "analysis/pipeline/plots/topk_two_panel",
+      "figure": {
+        "nrows": 1,
+        "ncols": 2,
+        "figsize": [10.0, 3.4],
+        "adjust": {
+          "wspace": 0.3
+        }
+      },
+      "panels": [
+        {
+          "plot": "topk",
+          "title": "Fixed Test Set",
+          "options": {
+            "results_dir": "analysis/pipeline/fixed_test_data",
+            "models": [
+              "consensus_dimenet_mpnn_mmff",
+              "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff",
+              "mpnn_pretrained_mpnn_e128_h256_s32_m4",
+              "xtb_calc",
+              "dft_calc"
+            ]
+          },
+          "axis": {
+            "ylabel": "Top-k Accuracy",
+            "ylim": [0.0, 1.0]
+          },
+          "panel_label": "a",
+          "panel_label_kwargs": {
+            "x": -0.15,
+            "y": 1.1,
+            "fontsize": 22
+          },
+          "legend": {
+            "show": true,
+            "kwargs": {
+              "loc": "lower center",
+              "bbox_to_anchor": [1.1, -0.4],
+              "frameon": false,
+              "ncol": 3
+            }
+          }
+        },
+        {
+          "plot": "topk",
+          "title": "Cross-validated Models",
+          "options": {
+            "results_dir": "analysis/pipeline/data",
+            "models": [
+              "consensus_dimenet_mmff_mpnn_10_folds",
+              "dimenet_pretrained_dimenet_e128_h256_s32_b6_10_folds",
+              "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds"
+            ]
+          },
+          "axis": {
+            "ylabel": null,
+            "ylim": [0.5, 1.0]
+          },
+          "panel_label": "b",
+          "panel_label_kwargs": {
+            "x": -0.15,
+            "y": 1.1,
+            "fontsize": 22
+          },
+          "legend": {
+            "show": false,
+            "kwargs": {
+              "loc": "lower center",
+              "bbox_to_anchor": [-0.2, -0.3],
+              "frameon": false,
+              "ncol": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "topk_two_panel_sis",
+      "output": "analysis/pipeline/plots/topk_two_panel_sis",
+      "figure": {
+        "nrows": 1,
+        "ncols": 2,
+        "figsize": [10.0, 3.4],
+        "adjust": {
+          "wspace": 0.3
+        }
+      },
+      "panels": [
+        {
+          "plot": "topk",
+          "title": "Fixed Test Set",
+          "options": {
+            "results_dir": "analysis/pipeline/fixed_test_data",
+            "models": [
+              "consensus_dimenet_mpnn_mmff",
+              "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff",
+              "mpnn_pretrained_mpnn_e128_h256_s32_m4",
+              "xtb_calc",
+              "dft_calc"
+            ],
+            "metric": "sis"
+          },
+          "axis": {
+            "ylabel": "Top-k Accuracy",
+            "ylim": [0.0, 1.0]
+          },
+          "panel_label": "a",
+          "panel_label_kwargs": {
+            "x": -0.15,
+            "y": 1.1,
+            "fontsize": 22
+          },
+          "legend": {
+            "show": true,
+            "kwargs": {
+              "loc": "lower center",
+              "bbox_to_anchor": [1.1, -0.4],
+              "frameon": false,
+              "ncol": 3
+            }
+          }
+        },
+        {
+          "plot": "topk",
+          "title": "Cross-validated Models",
+          "options": {
+            "results_dir": "analysis/pipeline/data",
+            "models": [
+              "consensus_dimenet_mmff_mpnn_10_folds",
+              "dimenet_pretrained_dimenet_e128_h256_s32_b6_10_folds",
+              "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds"
+            ],
+            "metric": "sis"
+          },
+          "axis": {
+            "ylabel": null,
+            "ylim": [0.5, 1.0]
+          },
+          "panel_label": "b",
+          "panel_label_kwargs": {
+            "x": -0.15,
+            "y": 1.1,
+            "fontsize": 22
+          },
+          "legend": {
+            "show": false,
+            "kwargs": {
+              "loc": "lower center",
+              "bbox_to_anchor": [-0.2, -0.3],
+              "frameon": false,
+              "ncol": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "topk_pretrained",
+      "output": "analysis/pipeline/plots/topk_pretrained",
+      "figure": {
+        "nrows": 1,
+        "ncols": 1,
+        "figsize": [6.0, 3.8],
+        "adjust": {
+          "right": 0.78,
+          "bottom": 0.2
+        }
+      },
+      "panels": [
+        {
+          "plot": "topk",
+          "title": "Pretrained vs scratch (cross-validated)",
+          "options": {
+            "results_dir": "analysis/pipeline/data",
+            "models": [
+              "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds",
+              "mpnn_mpnn_e128_h256_s32_m4_10_folds",
+              "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds",
+              "dimenet_dimenet_e128_h256_s32_b6_10_folds"
+            ],
+            "error_mode": "fold",
+            "error_bars": "sd"
+          },
+          "axis": {
+            "ylabel": "Top-k Accuracy",
+            "ylim": [0.45, 1.0]
+          },
+          "legend": {
+            "show": true,
+            "kwargs": {
+              "loc": "center left",
+              "bbox_to_anchor": [1.02, 0.5],
+              "frameon": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
