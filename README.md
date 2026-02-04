@@ -3,6 +3,12 @@
 ## Setup
 
 ```bash
+make setup
+```
+
+This uses `uv` to create `.venv` and install dependencies. If you prefer a manual setup:
+
+```bash
 python3.9 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -37,6 +43,17 @@ TEST_SET_CSV=
 XTB_CALC_DIR=
 DFT_CALC_DIR=
 RAW_DATA_DIR=
+ARTIFACTS_DIR=
+ARTIFACT_MODE=
+ZENODO_RECORD=
+PRED_ZIP_URL=
+CALC_TAR_URL=
+PRED_ZIP_MD5=
+CALC_TAR_MD5=
+SKIP_ARTIFACT_DOWNLOAD=
+SKIP_DOWNLOAD_VERIFY=
+WITH_CALCS=
+SKIP_CALC_MODELS=
 PRED_BATCH_SIZE=
 REF_MODEL_FOR_MASKS=
 SKIP_EXISTING=
@@ -74,6 +91,24 @@ make paper
 
 This invokes `scripts/run_manuscript_pipeline.sh` and then compiles the
 manuscript into `manuscript/build/`.
+
+## Reproduce from local artifacts
+
+If you only have the local artifacts under `pasgen_data/` (predictions zip,
+JDX spectra, and mol files), run the normal pipeline; it will detect artifacts
+and bootstrap refined spectra + masks. If the archives are missing, it will
+download them from the Zenodo record configured by `ZENODO_RECORD`
+(defaults to 18471841). You need `pasgen_data/jdx/` and `pasgen_data/mol/`.
+Metadata is tracked at `assets/metadata/metadata.csv` and will be copied into
+`pasgen_data/metadata.csv` if missing.
+
+```bash
+make paper
+```
+
+This regenerates refined spectra, augments prediction JSONs with `y_true` and
+`mask`, and re-runs the fixed-test analysis. Set `ARTIFACT_MODE=1` to force
+artifact mode, and `SKIP_CALC_MODELS=1` to skip xTB/DFT baselines.
 
 ## Sample dataset
 

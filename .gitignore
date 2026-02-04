@@ -33,6 +33,7 @@ dataset/
 !assets/metadata/prep_method_phase_map.txt
 *.csv
 !data/sample/**/*.csv
+!assets/metadata/metadata.csv
 predictions/
 *_dataset/
 check_combination.py
