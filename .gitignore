@@ -30,6 +30,7 @@ pasgen_pid.txt
 /plots/
 dataset/
 *.txt
+!requirements.txt
 !assets/metadata/prep_method_phase_map.txt
 *.csv
 !data/sample/**/*.csv
