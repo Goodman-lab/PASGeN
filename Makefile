@@ -4,6 +4,7 @@ VENV_DIR ?= .venv
 PYTHON ?= python3.9
 UV ?= uv
 FORCE_SETUP ?= 0
+UV_PIP_FLAGS ?= --index-strategy unsafe-best-match
 
 paper: setup figures manuscript
 
@@ -29,5 +30,5 @@ setup:
 			exit 1; \
 		}; \
 		"$(UV)" venv "$(VENV_DIR)" --python "$(PYTHON)"; \
-		"$(UV)" pip install -r requirements.txt --python "$(VENV_DIR)/bin/python"; \
+		"$(UV)" pip install -r requirements.txt --python "$(VENV_DIR)/bin/python" $(UV_PIP_FLAGS); \
 	fi
