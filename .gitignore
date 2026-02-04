@@ -70,3 +70,8 @@ manuscript/*.pdf
 !manuscript/figures/*.pdf
 .DS_Store
 ir_nmr_calc/
+analysis/data/*
+*.tar.gz
+*.zip
+jdx/
+mol/
