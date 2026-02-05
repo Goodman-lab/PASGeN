@@ -492,9 +492,33 @@ def _should_skip_missing_costs(argv: Sequence[str], cwd_path: Path, run_name: st
 def ensure_descriptor_table(desc_path: Path, output_root: Path) -> None:
     if desc_path.exists():
         return
-    script_path = (output_root / "analysis" / "find_top_molecules.py").resolve()
-    if not script_path.exists():
-        raise FileNotFoundError(f"Missing descriptor generator script: {script_path}")
+    script_path: Path | None = None
+    candidates = [
+        (output_root / "analysis" / "find_top_molecules.py").resolve(),
+        (output_root / "src" / "pasgen" / "analysis" / "find_top_molecules.py").resolve(),
+        (Path(__file__).resolve().parents[1] / "find_top_molecules.py").resolve(),
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            script_path = candidate
+            break
+
+    if script_path is None:
+        try:
+            from pasgen.analysis import find_top_molecules as _find_top_molecules
+
+            module_path = Path(_find_top_molecules.__file__).resolve()
+            if module_path.exists():
+                script_path = module_path
+        except Exception:
+            script_path = None
+
+    if script_path is None or not script_path.exists():
+        attempted = ", ".join(str(path) for path in candidates)
+        raise FileNotFoundError(
+            "Missing descriptor generator script. Tried: "
+            f"{attempted}"
+        )
     output_dir = desc_path.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     argv = [sys.executable, str(script_path), "--output-dir", str(output_dir)]
