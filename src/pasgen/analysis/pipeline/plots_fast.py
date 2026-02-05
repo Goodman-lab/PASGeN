@@ -218,10 +218,19 @@ def load_calc_arrays(pasgen_dir: str, model: str, pred_range: str, loss_function
     if not os.path.exists(calc_dir):
         raise FileNotFoundError(f"Calc dir not found: {calc_dir}")
 
+    # Support both layouts:
+    # - <calc_dir>/<id>.json (current calc_preprocess_nist output)
+    # - <calc_dir>/<pred_range>/<id>.json (older layout)
+    calc_prefix = os.path.join(calc_dir, pred_range)
+    if os.path.isdir(calc_prefix):
+        calc_root = calc_prefix
+    else:
+        calc_root = calc_dir
+
     y_pred_list: List[np.ndarray] = []
     missing: List[int] = []
     for i in ids.tolist():
-        path = os.path.join(calc_dir, pred_range, f"{i}.json")
+        path = os.path.join(calc_root, f"{i}.json")
         if not os.path.exists(path):
             missing.append(i)
             y_pred_list.append(np.full_like(xs, np.nan, dtype=np.float32))
