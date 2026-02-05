@@ -155,8 +155,12 @@ if [[ "${ARTIFACT_MODE}" == "1" ]]; then
   fi
 
   if [[ -s "${PRED_ZIP}" ]]; then
-    echo "[info] Extracting ${PRED_ZIP} -> ${REPO_ROOT}/save"
-    unzip -q -o "${PRED_ZIP}" -d "${REPO_ROOT}/save"
+    if compgen -G "${REPO_ROOT}/save/real/*/*/*/preds_ir_spectrum_*" > /dev/null; then
+      echo "[info] Prediction artifacts already present; skipping extraction."
+    else
+      echo "[info] Extracting ${PRED_ZIP} -> ${REPO_ROOT}/save"
+      unzip -q -o "${PRED_ZIP}" -d "${REPO_ROOT}/save"
+    fi
   else
     if ! compgen -G "${REPO_ROOT}/save/real/*/*/*/preds_ir_spectrum_*" > /dev/null; then
       echo "[error] Missing prediction artifacts: ${PRED_ZIP}" >&2
