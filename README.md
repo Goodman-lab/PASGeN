@@ -1,4 +1,4 @@
-# Application of 2D and 3D IR prediction models to organic structure elucidation
+# Evaluating 2D and 3D Graph Encoders for Infrared-Based Organic Structure Verification
 
 ## Setup
 
