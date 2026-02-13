@@ -218,10 +218,19 @@ def load_calc_arrays(pasgen_dir: str, model: str, pred_range: str, loss_function
     if not os.path.exists(calc_dir):
         raise FileNotFoundError(f"Calc dir not found: {calc_dir}")
 
+    # Support both layouts:
+    # - <calc_dir>/<id>.json (current calc_preprocess_nist output)
+    # - <calc_dir>/<pred_range>/<id>.json (older layout)
+    calc_prefix = os.path.join(calc_dir, pred_range)
+    if os.path.isdir(calc_prefix):
+        calc_root = calc_prefix
+    else:
+        calc_root = calc_dir
+
     y_pred_list: List[np.ndarray] = []
     missing: List[int] = []
     for i in ids.tolist():
-        path = os.path.join(calc_dir, pred_range, f"{i}.json")
+        path = os.path.join(calc_root, f"{i}.json")
         if not os.path.exists(path):
             missing.append(i)
             y_pred_list.append(np.full_like(xs, np.nan, dtype=np.float32))
@@ -389,6 +398,10 @@ def sis_scores_block(Yp_s: np.ndarray, Yt_s: np.ndarray, Mj: np.ndarray, eps: fl
     M = Mj.astype(np.float32)
     Yp_s = np.nan_to_num(Yp_s, nan=0.0, posinf=0.0, neginf=0.0)
     Yt_s = np.nan_to_num(Yt_s, nan=0.0, posinf=0.0, neginf=0.0)
+    # SIS assumes non-negative intensities. This matters for calc baselines where
+    # preprocessing FFT artifacts can introduce negative values.
+    Yp_s = np.clip(Yp_s, 0.0, None)
+    Yt_s = np.clip(Yt_s, 0.0, None)
 
     Tm = np.where(M, Yt_s, 0.0)
     t_sum = np.maximum(Tm.sum(axis=1, keepdims=True), eps)
@@ -399,7 +412,9 @@ def sis_scores_block(Yp_s: np.ndarray, Yt_s: np.ndarray, Mj: np.ndarray, eps: fl
     p_sum = np.maximum(p_sum, eps)
 
     Yp_safe = np.clip(Yp_s, eps, None)
-    R = Yp_safe * np.log(Yp_safe)
+    logYp = np.log(Yp_safe)
+    # Use unclipped Yp_s for the multiplier so 0*log(0) contributes 0 instead of eps*log(eps).
+    R = Yp_s * logYp
 
     term_A_num = R @ M.T
     term_B_num = Yp_s @ (logt * M).T
@@ -409,9 +424,8 @@ def sis_scores_block(Yp_s: np.ndarray, Yt_s: np.ndarray, Mj: np.ndarray, eps: fl
 
     C = (t * logt).sum(axis=1)
 
-    logYp = np.log(Yp_safe)
     D1 = logYp @ (t * M).T
-    D = D1 - np.log(p_sum) * 1.0
+    D = D1 - np.log(p_sum)
 
     SID = (A - B) + (C[None, :] - D)
     S = 1.0 / (1.0 + np.maximum(SID, 0.0))
@@ -424,6 +438,9 @@ def sis_scores_block_global(Yp_s: np.ndarray, Yt_s: np.ndarray, Mj: np.ndarray, 
     M = Mj.astype(np.float32)
     Yp_s = np.nan_to_num(Yp_s, nan=0.0, posinf=0.0, neginf=0.0)
     Yt_s = np.nan_to_num(Yt_s, nan=0.0, posinf=0.0, neginf=0.0)
+    # SIS assumes non-negative intensities.
+    Yp_s = np.clip(Yp_s, 0.0, None)
+    Yt_s = np.clip(Yt_s, 0.0, None)
 
     Pglob = Yp_s.sum(axis=1, keepdims=True) + eps
     Tglob = Yt_s.sum(axis=1, keepdims=True) + eps

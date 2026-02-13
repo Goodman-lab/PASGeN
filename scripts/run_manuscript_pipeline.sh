@@ -155,11 +155,19 @@ if [[ "${ARTIFACT_MODE}" == "1" ]]; then
   fi
 
   if [[ -s "${PRED_ZIP}" ]]; then
-    if compgen -G "${REPO_ROOT}/save/real/*/*/*/preds_ir_spectrum_*" > /dev/null; then
-      echo "[info] Prediction artifacts already present; skipping extraction."
-    else
+    need_extract=0
+    if ! compgen -G "${REPO_ROOT}/save/real/*/*/*/preds_ir_spectrum_*" > /dev/null; then
+      need_extract=1
+    elif find "${REPO_ROOT}/save/real" -type f -name "*.json" -path "*/preds_ir_spectrum_normalized_pracht/*/*.json" -size -200c -print -quit 2>/dev/null | grep -q .; then
+      echo "[warn] Found truncated prediction JSONs; will re-extract artifacts."
+      need_extract=1
+    fi
+
+    if [[ "${need_extract}" == "1" ]]; then
       echo "[info] Extracting ${PRED_ZIP} -> ${REPO_ROOT}/save"
       unzip -q -o "${PRED_ZIP}" -d "${REPO_ROOT}/save"
+    else
+      echo "[info] Prediction artifacts already present; skipping extraction."
     fi
   else
     if ! compgen -G "${REPO_ROOT}/save/real/*/*/*/preds_ir_spectrum_*" > /dev/null; then
@@ -237,9 +245,20 @@ PY
 
   if [[ -d "${REPO_ROOT}/save/real/500_3500/mse_pearson" ]]; then
     echo "[info] Augmenting prediction JSONs with y_true + mask"
-    python "${REPO_ROOT}/scripts/augment_predictions_from_refined.py" \
+    if ! python "${REPO_ROOT}/scripts/augment_predictions_from_refined.py" \
       --pred-root "save/real/500_3500/mse_pearson" \
-      --refined-dir "data/ir/nist/refined"
+      --refined-dir "data/ir/nist/refined"; then
+      echo "[warn] Augmentation failed; re-extracting prediction artifacts and retrying once."
+      if [[ -s "${PRED_ZIP}" ]]; then
+        unzip -q -o "${PRED_ZIP}" -d "${REPO_ROOT}/save"
+      else
+        echo "[error] Prediction archive missing: ${PRED_ZIP}" >&2
+        exit 1
+      fi
+      python "${REPO_ROOT}/scripts/augment_predictions_from_refined.py" \
+        --pred-root "save/real/500_3500/mse_pearson" \
+        --refined-dir "data/ir/nist/refined"
+    fi
   else
     echo "[error] Prediction root not found under save/real/500_3500/mse_pearson" >&2
     exit 1
