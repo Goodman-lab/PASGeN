@@ -78,3 +78,5 @@ analysis/data/*
 jdx/
 mol/
 manuscript/acs-supporting_info.bib
+
+calc_data/
