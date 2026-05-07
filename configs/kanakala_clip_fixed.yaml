@@ -1,0 +1,49 @@
+data:
+  train_pickle: data/baselines/kanakala_clip_fixed/raw_train.pickle
+  val_pickle: data/baselines/kanakala_clip_fixed/raw_val.pickle
+  test_pickle: data/baselines/kanakala_clip_fixed/raw_test.pickle
+  manifest_json: data/baselines/kanakala_clip_fixed/manifest.json
+  batch_size: 128
+  num_workers: 4
+  charge_power: 2
+  charge_scale: 9.0
+
+model:
+  latent_dim: 256
+  molecule_encoder:
+    in_node_nf: 36
+    in_edge_nf: 0
+    hidden_nf: 256
+    n_layers: 5
+    coords_weight: 1.0
+    attention: true
+    node_attr: true
+  spectra_encoder:
+    patch_size: 5
+    num_layers: 5
+    h_dim: 256
+    num_heads: 8
+    d_ff: 512
+    max_time_steps: 200
+    use_clf_token: true
+    dropout: 0.1
+    dropout_emb: 0.1
+
+train:
+  seed: 0
+  device: cuda
+  use_data_parallel: false
+  lr: 0.0001
+  weight_decay: 0.000001
+  num_epochs: 100
+  temperature_init: 1.0
+  selection_metric: val_top1
+  checkpoint_dir: save/baselines/kanakala_clip_fixed
+
+benchmark:
+  model_key: kanakala_clip_fixed
+  pred_range: "500_3500"
+  wavenumber_range: "500_3500"
+  window: "500-3500"
+  metric: embedding_cosine
+  k_list: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]

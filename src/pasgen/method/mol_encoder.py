@@ -344,3 +344,223 @@ class DenseLayer(torch.nn.Module):
         if self.activation is not None:
             out = self.activation(out)
         return out
+
+
+class PaiNNInteraction(torch.nn.Module):
+    """
+    Interaction block for the PAINN encoder.
+    Adapted from SchNetPack's PAiNN implementation (MIT License).
+    """
+
+    def __init__(self, hidden_channels: int, activation: torch.nn.Module | None = torch.nn.SiLU()):
+        super().__init__()
+        self.hidden_channels = hidden_channels
+        self.inter_context = torch.nn.Sequential(
+            DenseLayer(hidden_channels, hidden_channels, activation),
+            DenseLayer(hidden_channels, 3 * hidden_channels, activation=None),
+        )
+
+    def forward(
+        self,
+        q: torch.Tensor,
+        mu: torch.Tensor,
+        filters: torch.Tensor,
+        directions: torch.Tensor,
+        idx_i: torch.Tensor,
+        idx_j: torch.Tensor,
+        num_nodes: int,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        x = self.inter_context(q)  # [N, 1, 3H]
+        xj = x[idx_j]  # [E, 1, 3H]
+        muj = mu[idx_j]  # [E, 3, H]
+        x = filters.unsqueeze(1) * xj  # [E, 1, 3H]
+
+        dq, dmu_rad, dmu_mu = torch.split(x.squeeze(1), self.hidden_channels, dim=-1)
+        dq = scatter_add(dq, idx_i, dim=0, dim_size=num_nodes).unsqueeze(1)
+
+        dir_ij = directions.unsqueeze(-1)  # [E, 3, 1]
+        dmu = dmu_rad.unsqueeze(1) * dir_ij + dmu_mu.unsqueeze(1) * muj
+        dmu = scatter_add(dmu, idx_i, dim=0, dim_size=num_nodes)
+        return q + dq, mu + dmu
+
+
+class PaiNNMixing(torch.nn.Module):
+    """
+    Intra-atomic mixing block for PAINN.
+    Adapted from SchNetPack's PAiNN implementation (MIT License).
+    """
+
+    def __init__(self, hidden_channels: int, activation: torch.nn.Module | None = torch.nn.SiLU(), eps: float = 1e-8):
+        super().__init__()
+        self.hidden_channels = hidden_channels
+        self.eps = eps
+        self.intra_context = torch.nn.Sequential(
+            DenseLayer(2 * hidden_channels, hidden_channels, activation),
+            DenseLayer(hidden_channels, 3 * hidden_channels, activation=None),
+        )
+        self.mu_channel = DenseLayer(hidden_channels, 2 * hidden_channels, activation=None, bias=False)
+
+    def forward(self, q: torch.Tensor, mu: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        n_nodes, _, hidden_channels = q.shape
+        mu_flat = mu.reshape(n_nodes * 3, hidden_channels)
+        mu_mix = self.mu_channel(mu_flat).reshape(n_nodes, 3, 2 * hidden_channels)
+        mu_v, mu_w = torch.split(mu_mix, hidden_channels, dim=-1)
+        mu_v_norm = torch.sqrt((mu_v**2).sum(dim=1, keepdim=True) + self.eps)  # [N, 1, H]
+
+        ctx = torch.cat([q, mu_v_norm], dim=-1)
+        x = self.intra_context(ctx).squeeze(1)  # [N, 3H]
+        dq_intra, dmu_intra, dq_mu = torch.split(x, hidden_channels, dim=-1)
+
+        dmu_intra = dmu_intra.unsqueeze(1) * mu_w
+        inner = (mu_v * mu_w).sum(dim=1, keepdim=True)
+        dq_mu = dq_mu.unsqueeze(1) * inner
+
+        q = q + dq_intra.unsqueeze(1) + dq_mu
+        mu = mu + dmu_intra
+        return q, mu
+
+
+class PaiNNModel(torch.nn.Module):
+    """
+    Minimal PAINN implementation in PyTorch with cosine cutoff and Gaussian RBFs.
+    """
+
+    def __init__(
+        self,
+        hidden_channels: int,
+        num_interactions: int,
+        num_rbf: int,
+        cutoff: float,
+        max_z: int = 100,
+    ):
+        super().__init__()
+        self.hidden_channels = hidden_channels
+        self.num_interactions = num_interactions
+        self.cutoff = cutoff
+        self.embedding = torch.nn.Embedding(max_z, hidden_channels, padding_idx=0)
+        self.radial_basis = GaussianRadialBasis(num_rbf, cutoff)
+        self.cutoff_fn = CosineCutoff(cutoff)
+        self.filter_net = DenseLayer(
+            self.radial_basis.n_rbf,
+            num_interactions * 3 * hidden_channels,
+            activation=None,
+        )
+        self.interactions = torch.nn.ModuleList(
+            [PaiNNInteraction(hidden_channels) for _ in range(num_interactions)]
+        )
+        self.mixings = torch.nn.ModuleList(
+            [PaiNNMixing(hidden_channels) for _ in range(num_interactions)]
+        )
+
+    def _build_graph(
+        self,
+        z: torch.Tensor,
+        pos: torch.Tensor,
+        batch: torch.Tensor | None,
+        max_num_neighbors: int | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        if batch is None:
+            batch = pos.new_zeros(z.size(0), dtype=torch.long)
+
+        if max_num_neighbors is not None and max_num_neighbors <= 0:
+            raise ValueError(f"max_num_neighbors must be > 0 when provided, got {max_num_neighbors}.")
+
+        if max_num_neighbors is None:
+            edge_index = radius_graph(
+                pos,
+                r=self.cutoff,
+                batch=batch,
+                loop=False,
+            )
+        else:
+            edge_index = radius_graph(
+                pos,
+                r=self.cutoff,
+                batch=batch,
+                loop=False,
+                max_num_neighbors=max_num_neighbors,
+            )
+
+        idx_i, idx_j = edge_index
+        rij = pos[idx_j] - pos[idx_i]
+        dij = rij.norm(dim=-1, keepdim=True).clamp_min(1e-9)
+        directions = rij / dij
+        return edge_index, dij, directions, batch
+
+    def forward(
+        self,
+        z: torch.Tensor,
+        pos: torch.Tensor,
+        batch: torch.Tensor | None,
+        max_num_neighbors: int | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        edge_index, dij, directions, batch = self._build_graph(z, pos, batch, max_num_neighbors)
+        num_nodes = z.size(0)
+        idx_i, idx_j = edge_index
+
+        phi = self.radial_basis(dij)  # [E, n_rbf]
+        cutoff = self.cutoff_fn(dij)  # [E, 1]
+        filters = self.filter_net(phi).view(-1, self.num_interactions, 3 * self.hidden_channels)
+        filters = filters * cutoff.unsqueeze(-1)
+
+        q = self.embedding(z).unsqueeze(1)  # [N, 1, H]
+        mu = q.new_zeros((num_nodes, 3, self.hidden_channels))
+
+        for layer in range(self.num_interactions):
+            fl = filters[:, layer, :]
+            q, mu = self.interactions[layer](q, mu, fl, directions, idx_i, idx_j, num_nodes)
+            q, mu = self.mixings[layer](q, mu)
+
+        return q.squeeze(1), mu, batch
+
+
+class PaiNNEncoder(torch.nn.Module):
+    """
+    Wrapper exposing PAINN scalar embeddings as PASGeN-compatible outputs.
+    """
+
+    def __init__(
+        self,
+        hidden_channels: int = 128,
+        out_emb_channels: int = 128,
+        num_interactions: int = 3,
+        num_rbf: int = 64,
+        cutoff: float = 5.0,
+        max_num_neighbors: int | None = None,
+        dim_state: int | None = None,
+    ):
+        super().__init__()
+        self.painn = PaiNNModel(
+            hidden_channels=hidden_channels,
+            num_interactions=num_interactions,
+            num_rbf=num_rbf,
+            cutoff=cutoff,
+        )
+        self.hidden_channels = hidden_channels
+        self.out_emb_channels = out_emb_channels
+        self.max_num_neighbors = max_num_neighbors
+        self.proj_mol = torch.nn.Linear(hidden_channels, out_emb_channels)
+        self.proj_atom = torch.nn.Linear(hidden_channels, out_emb_channels)
+        self.proj_state = (
+            torch.nn.Linear(dim_state, hidden_channels, bias=False)
+            if dim_state is not None
+            else None
+        )
+
+    def forward(self, data, z_state):
+        if data.batch is None:
+            batch = data.z.new_zeros(data.z.size(0), dtype=torch.long)
+        else:
+            batch = data.batch
+
+        q, _, batch = self.painn(data.z, data.pos, batch, self.max_num_neighbors)
+        if self.proj_state is not None and z_state is not None:
+            q = q + self.proj_state(z_state[batch])
+
+        atom_repr = q
+        mol_emb = global_add_pool(atom_repr, batch)
+        mol_emb = normalize(mol_emb, p=2, dim=1)
+        mol_emb = self.proj_mol(mol_emb)
+
+        atom_emb = self.proj_atom(atom_repr)
+        return mol_emb, atom_emb

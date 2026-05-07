@@ -198,30 +198,42 @@ class PASGeN(torch.nn.Module):
                 pass
         return False
 
+    @staticmethod
+    def _ensure_finite(name: str, tensor: torch.Tensor) -> torch.Tensor:
+        if not torch.is_tensor(tensor):
+            raise TypeError(f"Expected tensor for {name}, got {type(tensor)!r}")
+        if not torch.isfinite(tensor).all():
+            bad = int((~torch.isfinite(tensor)).sum().item())
+            total = int(tensor.numel())
+            raise FloatingPointError(f"Non-finite values in {name}: {bad}/{total}")
+        return tensor
+
     def forward(self, mol_graph, state):
         z_state = self.state_encoder(state)
+        self._ensure_finite("state_embedding", z_state)
         if not self._is_parallel_multi:
             z_mol, z_atom = self.mol_encoder(mol_graph, z_state)
-            # Guard against NaNs/Infs propagating from encoders
-            z_mol  = torch.nan_to_num(z_mol)
-            z_atom = torch.nan_to_num(z_atom)
+            self._ensure_finite("encoder_mol_embedding", z_mol)
+            self._ensure_finite("encoder_atom_embedding", z_atom)
 
             attn = self.fc_attn(torch.cat([z_atom, z_state[mol_graph.batch]], dim=1))
-            attn = torch.nan_to_num(attn)
+            self._ensure_finite("attention_logits", attn)
             attn = softmax(attn, mol_graph.batch)
+            self._ensure_finite("attention_weights", attn)
             z_mol_state = global_add_pool(attn * z_atom, mol_graph.batch)
             x = torch.cat([z_mol, z_mol_state], dim=1)
             # # Targeted stabilization for 3D encoders to prevent decoder blow-ups
             # if self._is_3d_encoder:
             #     x = normalize(x, p=2, dim=1)
             out, z = self.spect_decoder(x)
-            out = torch.nan_to_num(out)
+            self._ensure_finite("decoder_output", out)
+            self._ensure_finite("decoder_latent", z)
             return out, z
 
         # Parallel multi-encoder late fusion path
         z_mol_list, z_atom_list = self.mol_encoder(mol_graph, z_state)  # lists length E
-        z_mol_list = [torch.nan_to_num(t) for t in z_mol_list]
-        z_atom_list = [torch.nan_to_num(t) for t in z_atom_list]
+        z_mol_list = [self._ensure_finite(f"encoder_mol_embedding[{i}]", t) for i, t in enumerate(z_mol_list)]
+        z_atom_list = [self._ensure_finite(f"encoder_atom_embedding[{i}]", t) for i, t in enumerate(z_atom_list)]
 
         # Per-expert attention pooling to get state-aware mol embeddings
         x_list = []
@@ -229,13 +241,16 @@ class PASGeN(torch.nn.Module):
         dec_latents = []
         for i, (z_mol_i, z_atom_i) in enumerate(zip(z_mol_list, z_atom_list)):
             attn_i = self.fc_attn(torch.cat([z_atom_i, z_state[mol_graph.batch]], dim=1))
-            attn_i = torch.nan_to_num(attn_i)
+            self._ensure_finite(f"attention_logits[{i}]", attn_i)
             attn_i = softmax(attn_i, mol_graph.batch)
+            self._ensure_finite(f"attention_weights[{i}]", attn_i)
             z_mol_state_i = global_add_pool(attn_i * z_atom_i, mol_graph.batch)
             x_i = torch.cat([z_mol_i, z_mol_state_i], dim=1)
             # Do not normalize here; keep expert-specific scale for the decoder
             y_i, z_i = self.spect_decoders[i](x_i)
-            dec_outputs.append(torch.nan_to_num(y_i))
+            self._ensure_finite(f"decoder_output[{i}]", y_i)
+            self._ensure_finite(f"decoder_latent[{i}]", z_i)
+            dec_outputs.append(y_i)
             dec_latents.append(z_i)
             x_list.append(z_mol_i)
 
@@ -272,7 +287,8 @@ class PASGeN(torch.nn.Module):
             for i in range(1, len(dec_latents)):
                 z = z + dec_latents[i] * w[:, i].view(-1, 1, 1)
 
-        out = torch.nan_to_num(out)
+        self._ensure_finite("fused_decoder_output", out)
+        self._ensure_finite("fused_decoder_latent", z)
         return out, z
 
     def fit(self, data_loader, optimizer, scheduler=None, lambda_consistency: float = 0.1, profile: bool = False, use_amp: bool = False):
@@ -343,19 +359,8 @@ class PASGeN(torch.nn.Module):
                     diff2 = (preds2 - preds) ** 2
                     loss_consistency = torch.sum(diff2 * mask) / torch.sum(mask).clamp_min(1)
                     loss = loss_task + lambda_consistency * loss_consistency
-                # Fallback: if loss is non-finite under AMP, redo step in FP32 and disable AMP
                 if not torch.isfinite(loss):
-                    with torch.amp.autocast(device_mode, enabled=False):
-                        preds, _  = self(g1, s)
-                        preds2, _ = self(g2, s)
-                        loss_task = self._compute_batch_loss(preds, y, mask)
-                        diff2 = (preds2 - preds) ** 2
-                        loss_consistency = torch.sum(diff2 * mask) / torch.sum(mask).clamp_min(1)
-                        loss = loss_task + lambda_consistency * loss_consistency
-                    self._amp_force_off = True
-                    if not getattr(self, '_amp_warned', False):
-                        print('AMP produced non-finite loss; disabling AMP for the rest of training.')
-                        self._amp_warned = True
+                    raise FloatingPointError("Non-finite loss encountered during training (profile mode).")
                 if is_cuda:
                     torch.cuda.synchronize()
                 t6 = time.perf_counter()
@@ -434,17 +439,7 @@ class PASGeN(torch.nn.Module):
                 loss_consistency = torch.sum(diff2 * mask) / torch.sum(mask).clamp_min(1)
                 loss = loss_task + lambda_consistency * loss_consistency
             if not torch.isfinite(loss):
-                with torch.amp.autocast(device_mode, enabled=False):
-                    preds, _  = self(g1, s)
-                    preds2, _ = self(g2, s)
-                    loss_task = self._compute_batch_loss(preds, y, mask)
-                    diff2 = (preds2 - preds) ** 2
-                    loss_consistency = torch.sum(diff2 * mask) / torch.sum(mask).clamp_min(1)
-                    loss = loss_task + lambda_consistency * loss_consistency
-                self._amp_force_off = True
-                if not getattr(self, '_amp_warned', False):
-                    print('AMP produced non-finite loss; disabling AMP for the rest of training.')
-                    self._amp_warned = True
+                raise FloatingPointError("Non-finite loss encountered during training.")
 
             # Backward + optional gradient clipping
             if scaler.is_enabled():
@@ -637,28 +632,27 @@ class PASGeN(torch.nn.Module):
         }
     
     def _compute_batch_loss(self, preds, targets, mask):
-        preds = torch.nan_to_num(preds)
+        self._ensure_finite("predictions", preds)
         base = self.loss_fn(preds, targets, mask)
+        self._ensure_finite("base_loss", base)
         # Optionally add retrieval-aware term using batch-only stats
         l_ret = None
         if self._retrieval_mode and self._lambda_retrieval > 0.0:
-            try:
-                if self._retrieval_mode == 'imp':
-                    l_ret = self._retrieval_imp_loss(preds, targets, mask,
-                                                     k=self._ret_k,
-                                                     alpha=self._ret_alpha,
-                                                     eps=self._ret_eps)
-                elif self._retrieval_mode == 'kl':
-                    l_ret = self._retrieval_listwise_kl(preds, targets, mask,
-                                                        tau=self._ret_tau,
-                                                        tau_gt=self._ret_tau_gt)
-            except Exception as e:
-                # Be robust to numerical issues; just skip retrieval term for this batch
-                print(f"[warn] retrieval loss failed: {e}")
-                l_ret = None
+            if self._retrieval_mode == 'imp':
+                l_ret = self._retrieval_imp_loss(preds, targets, mask,
+                                                 k=self._ret_k,
+                                                 alpha=self._ret_alpha,
+                                                 eps=self._ret_eps)
+            elif self._retrieval_mode == 'kl':
+                l_ret = self._retrieval_listwise_kl(preds, targets, mask,
+                                                    tau=self._ret_tau,
+                                                    tau_gt=self._ret_tau_gt)
         if l_ret is None:
             return base
-        return base + self._lambda_retrieval * l_ret
+        self._ensure_finite("retrieval_loss", l_ret)
+        total = base + self._lambda_retrieval * l_ret
+        self._ensure_finite("total_loss", total)
+        return total
     
     def _masked_cosine_loss(self, preds, targets, mask, eps=1e-8):
         """

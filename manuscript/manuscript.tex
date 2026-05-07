@@ -14,7 +14,14 @@
 
 \usepackage{xr-hyper}
 \usepackage{hyperref}
-\usepackage[style=chem-acs, backend=biber]{biblatex}
+\usepackage[
+  style=chem-acs,
+  backend=biber,
+  articletitle=true,
+  chaptertitle=true
+]{biblatex}
+\DeclareBibliographyAlias{inproceedings}{incollection}
+\DeclareFieldFormat{date}{\mkbibbold{#1}}
 \addbibresource{references.bib}
 \externaldocument{supporting_info}
 \newcommand{\sifig}[1]{Figure~\ref{#1}}
@@ -52,18 +59,17 @@ Phase-Aware Spectrum Generative Network (PASGeN) to test how 2D and 3D graph
 encoders perform when retrieval accuracy, instead of spectral similarity, is the
 metric of interest. Using 13568 experimental IR spectra in various phases, we
 train models with a 2D message-passing neural network (MPNN) and a 3D
-directional encoder (DimeNet), and fine-tune the 3D model on inexpensive
+equivariant encoder (PaiNN), and fine-tune the 3D model on inexpensive
 force-field geometries to reduce inference cost. Across large-scale retrieval
-tests, the 3D encoder significantly outperforms the 2D baseline (74.4\% vs
-63.9\% Top-1 accuracy). Both learned models exceed the verification performance
-of quantum chemical DFT and GFN2-xTB baselines by a wide margin. Descriptor
+tests, the 3D encoder significantly outperforms the 2D baseline (73.9\% vs
+62.9\% Top-1 accuracy). Both learned models exceed the verification performance
+of the DFT and GFN2-xTB quantum-chemical baselines by a wide margin. Descriptor
 analysis suggests that ring-rich, geometrically complex molecules benefit most
 from the inclusion of 3D information. By reframing IR prediction around the
 structure verification task and demonstrating that lightweight 3D geometries
 provide a measurable advantage, this work establishes a practical and scalable
 route to IR-based structure confirmation that surpasses physics-based baselines
-at a fraction of the computational cost. 
-
+at a fraction of the computational cost.
 
 \end{abstract}
 
@@ -82,18 +88,19 @@ Recent machine-learning (ML) advances have revitalised interest in full-spectrum
 IR. Alberts et al. introduced a transformer model trained on simulated and
 experimental data,\cite{albertsLeveragingInfraredSpectroscopy2024} later refined
 to set the current benchmark for IR-based de novo structure
-generation.\cite{albertsSettingNewBenchmarks2025}
+generation.\cite{albertsSettingNewBenchmarks}
 
 An alternative to structure generation is spectrum prediction: calculate or
 predict the IR spectrum of a proposed structure and compare it with experiment.
 The accuracy and efficiency of this step are critical. Density functional theory
 (DFT) remains widely
-used,\cite{stephensInitioCalculationVibrational1994,wongVibrationalFrequencyPrediction1996,prachtEfficientCompositeInfrared2024a}
+used,\cite{stephensInitioCalculationVibrational1994,wongVibrationalFrequencyPrediction1996,prachtEfficientCompositeInfrared2024}
 but is costly and limited by the harmonic approximation. Extended tight-binding
 (xTB) methods are
 faster,\cite{bannwarthGFN2xTBAnAccurateBroadly2019,sepulveda-montanoInfraredSpectroscopyLiquid2023,prachtComprehensiveAssessmentGFN2020}
-but share the limitation of the harmonic approximation. Molecular dynamics can capture anharmonicity and
-realistic line
+but share the limitation of the harmonic approximation. By contrast, molecular
+dynamics (MD) based approaches can circumvent the harmonic approximation of such
+static calculations and capture anharmonicity and more realistic line
 shapes,\cite{van-oanhImprovingAnharmonicInfrared2012,gasteggerMachineLearningMolecular2017}
 though at prohibitive computational cost.
 
@@ -107,22 +114,45 @@ models,\cite{mcgillPredictingInfraredSpectra2021b,stienstraGraphormerIRGraphTran
 rely on 2D graphs, which are simple to construct and effective across many
 property-prediction
 tasks.\cite{stark3DInfomaxImproves2022,liuSphericalMessagePassing2022,schuttSchNetDeepLearning2018,zhuUnified2D3D2022}
-However, IR spectra do depend on 3D geometry,\cite{henschelTheoreticalInfraredSpectra2020,kotobiReconstructingInfraredSpectrum2023} and these 2D graphs omit geometric
-information. There is growing evidence
-that 3D inputs improve model
-accuracy across various prediction tasks,\cite{stark3DInfomaxImproves2022,liuSphericalMessagePassing2022,schuttSchNetDeepLearning2018,zhuUnified2D3D2022}
+However, IR spectra do depend on 3D
+geometry,\cite{henschelTheoreticalInfraredSpectra2020,kotobiReconstructingInfraredSpectrum2023}
+and these 2D graphs omit geometric information. There is growing evidence that
+3D inputs improve model accuracy across various prediction
+tasks,\cite{stark3DInfomaxImproves2022,liuSphericalMessagePassing2022,schuttSchNetDeepLearning2018,zhuUnified2D3D2022}
 with practical workflows now making conformer generation and optimisation
 affordable.\cite{bannwarthGFN2xTBAnAccurateBroadly2019,rinikerBetterInformedDistance2015}
 Modern 3D graph encoders can exploit this information effectively at
-scale.\cite{gasteigerFastUncertaintyAwareDirectional2022,schuttSchNetDeepLearning2018,schuttEquivariantMessagePassing2021,liuSphericalMessagePassing2022}
+scale,\cite{gasteigerFastUncertaintyAwareDirectional2022,schuttSchNetDeepLearning2018,schuttEquivariantMessagePassing2021,liuSphericalMessagePassing2022}
+and have been shown to give good performance for IR prediction when trained on a
+relatively small dataset of around 5000 gas-phase
+spectra.\cite{abdulalNeuralNetworkApproach2024}
 
 Prior benchmarks have typically emphasised global similarity between predicted
-and experimental spectra, but in practice verification depends on ranking the
-correct structure among candidates. Here we compare 2D
-(MPNN\cite{mcgillPredictingInfraredSpectra2021b}) and 3D
-(DimeNet\cite{gasteigerFastUncertaintyAwareDirectional2022}) encoders and a
-simple consensus ensemble, assessing both spectral accuracy and discriminative
-power. We also benchmark against quantum-chemical
+and experimental
+spectra.\cite{mcgillPredictingInfraredSpectra2021b,stienstraGraphormerIRGraphTransformers2024b}
+However, in many practical workflows, the relevant task is to distinguish the
+correct structure from plausible candidates, so retrieval metrics are more
+aligned with end use. Global spectral similarity remains important as an
+absolute measure of how well a molecule matches experimental data; accordingly,
+we assess both spectral similarity and retrieval performance. This contrasts
+with approaches focusing on direct structure generation from IR
+spectra,\cite{frenchRevolutionizingSpectroscopicAnalysis} which lack the
+interpretability that comes with obtaining a full predicted spectrum. Similarly,
+prior work on contrastive learning has shown promise in ranking candidates based
+on experimental IR data,\cite{kanakalaSpectraStructureContrastive}. However,
+because it ranks candidates in a latent space rather than producing a predicted
+spectrum, it does not provide the same direct spectral interpretation of peak
+positions, intensities, and mismatched regions. Furthermore, similar setups
+using an explicit retrieval objective would require careful thought about the
+construction of the candidate set, in order for the approach to remain
+generalizable, and may result in a trade-off between spectral prediction
+accuracy and retrieval performance.
+
+In this work, we compare 2D (MPNN\cite{mcgillPredictingInfraredSpectra2021b}) and 3D
+(PaiNN\cite{schuttEquivariantMessagePassing2021}) encoders, assessing both
+spectral accuracy and discriminative power. We benchmark against the original
+PASGeN architecture, Chemprop-IR, a contrastive learning-based
+method\cite{kanakalaSpectraStructureContrastive} and quantum-chemical
 methods,\cite{karunaratneHighThroughputNontargetedChemical2021} extending
 retrieval analysis to ML models to test whether learned spectra can outperform
 DFT and to investigate how encoder choice affects verification performance.
@@ -131,13 +161,21 @@ Our models extend the PASGeN framework\cite{naDeepLearningGenerating2024} with
 2D and 3D encoders implemented in
 PyTorch-Geometric,\cite{feyFastGraphRepresentation2019} enabling a comprehensive
 assessment of IR-based structure verification with both connectivity-based and
-geometric inputs.
-Figure~\ref{fig:workflow} provides an overview of the data curation, model
-training and evaluation steps completed in this work.
+geometric inputs. PASGeN predicts IR spectra by first encoding the molecular
+input into a latent representation that captures structural features relevant to
+vibrational modes and functional-group environments. This encoded representation
+is then used by the downstream prediction module to generate the corresponding
+IR spectrum. In this workflow, the encoder architecture is central because it
+determines how molecular connectivity and local chemical environments are
+represented before spectral intensities and peak positions are predicted. Full
+architectural and training details of PASGeN are provided in the original PASGeN
+paper.\cite{naDeepLearningGenerating2024} Figure~\ref{fig:workflow} provides an
+overview of the data curation, model training and evaluation steps completed in
+this work.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/workflow}
+  \includegraphics[width=\textwidth]{figures/workflow.png}
   \caption{Schematic summarising the data curation, training and testing steps
   in this work.}
   \label{fig:workflow}
@@ -149,9 +187,10 @@ training and evaluation steps completed in this work.
 We downloaded around \num{16000} digitised IR spectra from the NIST
 WebBook\cite{nistmassspectrometrydatacenterInfraredSpectraa} using a
 BeautifulSoup script,\cite{saquerInfraredSpectraPrediction2024} converted all
-traces to absorbance in \si{\per\centi\metre}, and normalised each spectrum to
-unit intensity; Supporting Information Section~\ref{sec:data-details} summarises
-the full preprocessing pipeline.
+traces to absorbance, represented them on a wavenumber grid in
+\si{\per\centi\metre} and normalised each spectrum to unit intensity; Supporting
+Information Section~\ref{sec:data-details} summarises the full preprocessing
+pipeline.
 
 \subsection{Preparation-dependent masking}
 Sample-preparation solvents introduce strong absorptions, so we zero-mask the
@@ -169,19 +208,20 @@ salts. Full details are available in the Supporting Information
 \num{13568}-spectrum dataset with phase annotations.
 
 \subsection{Data splits}
-We define a fixed \num{1357}-molecule test set on which we performed DFT calculations,
-and use this fixed test set for comparisons with DFT and xTB baselines. In
-addition, we perform ten-fold cross validation on the full 13568-molecule
-dataset when training and evaluating the
-neural network models, in order to assess variance across data splits and ensure
-the robustness of our results.\cite{kohaviStudyCrossvalidationBootstrap1995} The
-curated molecules (\num{13568} entries with annotated phases) are partitioned
-into ten disjoint folds using the InChIKey-prefix stratification (first 14
-characters) to keep structures with the same connectivity together. For each fold we train on
-the other nine folds, reserve 10\% of that training portion for validation, and
-evaluate on the held-out fold. Unless stated otherwise, figures report the
-fixed-test-set results when physics-based baselines are shown and aggregate the
-ten cross-validation evaluations when comparing the neural models.
+For all data splits, we use InChIKey-prefix stratification (first 14 characters)
+to keep structures with the same connectivity together. We define a fixed
+\num{1357}-molecule test set on which we performed DFT calculations, and use
+this fixed test set for comparisons with DFT and xTB baselines. In addition, we
+perform ten-fold cross validation on the full 13568-molecule dataset when
+training and evaluating the neural network models, in order to assess variance
+across data splits and ensure the robustness of our
+results.\cite{kohaviStudyCrossvalidationBootstrap1995} The curated molecules
+(\num{13568} entries with annotated phases) are partitioned into ten disjoint
+folds. For each fold we train on the other nine folds, reserve 10\% of that
+training portion for validation, and evaluate on the held-out fold. Unless
+stated otherwise, figures report the fixed-test-set results when physics-based
+baselines are shown and aggregate the ten cross-validation evaluations when
+comparing the neural models.
 
 \section{Models}
 \subsection{PASGeN backbone}
@@ -189,17 +229,23 @@ Each model outputs an intensity vector
 $\hat{y}_i\!\in\!\mathbb{R}^{N_\text{bins}=751}$ through the original PASGeN
 decoder (window size 24, one Transformer block and a lightweight LeakyReLU MLP).
 Phase (gas/liquid/solid) is embedded in a learned 32-dimensional vector; for
-both 2D and 3D encoders this state vector augments the message-passing
-layers before concatenation of the pooled, state-aware embedding prior to
-decoding.
+all encoders, PASGeN uses this embedding to compute attention weights over atom
+embeddings (by concatenating each atom embedding with its phase embedding),
+yielding a state-aware pooled vector that is concatenated with the base
+molecular embedding before decoding. The phase embedding also conditions the
+encoders, as described below.
 
-\subsection{Encoders and ensemble}
-The 2D model uses an MPNN encoder over the molecular graph, following Chemprop-IR.\cite{mcgillPredictingInfraredSpectra2021b} The 3D encoder uses DimeNet++ (hereafter
-DimeNet),\cite{gasteigerFastUncertaintyAwareDirectional2022} a directional message-passing network that couples inter-atomic
-distances and angles for richer geometric sensitivity than distance-only 3D
-encoders. Both encoders yield 128-dimensional embeddings that the decoder maps
-to $\hat{y}_i$, and we form a consensus ensemble by averaging the two predicted
-intensity vectors followed by the same normalisation as for single models.
+\subsection{Encoders}
+The 2D model uses an MPNN encoder over the molecular graph, following
+Chemprop-IR;\cite{mcgillPredictingInfraredSpectra2021b} the phase embedding is
+concatenated to bond features for message passing. The 3D encoder uses
+PaiNN,\cite{schuttEquivariantMessagePassing2021} an equivariant message-passing
+network that combines directional geometric information with atom-wise features.
+Here, the phase embedding is projected and added to the atom embeddings after
+edge aggregation. Both encoders yield 128-dimensional embeddings that the
+decoder maps to $\hat{y}_i$, and we form a mean ensemble by averaging the two
+predicted intensity vectors followed by the same normalization as for single
+models.
 
 \subsection{Conformer augmentation}
 During training, 3D encoders were provided with one conformer per step sampled
@@ -207,18 +253,26 @@ from a small (up to 10 conformers) precomputed ensemble per molecule. This
 improves generalisation to conformational variability while avoiding expensive
 conformational searches at inference time. For comparison, we also trained with
 a single fixed conformer. To further reduce the cost of geometry preparation at
-inference time, we fine-tuned the pre-trained GFN2-xTB DimeNet checkpoint on
+inference time, we fine-tuned the GFN2-xTB PaiNN checkpoint on
 MMFF94\cite{halgrenMerckMolecularForce1996,halgrenMMFFVIMMFF94s1999} optimised
 geometries. The resulting model depends only on inexpensive force-field
 geometries, allowing rapid inference from a single force-field optimised
 conformer. All results are reported in the main text for the MMFF fine-tuned
-model; GFN2-xTB results are provided in the Supporting Information.
+model. 
 
 \section{Training details}
 We optimise all models with AdamW, combine mean-squared error with a negative
 Pearson correlation term ($\mathrm{MSE}-\rho$) on the masked spectra, and rely on
 early stopping; Supporting Information Section~\ref{sec:training-details}
 provides full training details. 
+
+\section{Contrastive learning baseline}
+For the contrastive baseline, we followed the architecture/training protocol of
+Kanakala et al.\cite{kanakalaSpectraStructureContrastive} as closely as possible
+and trained/evaluated it on the same fixed splits used for the other baselines.
+Candidate structures were ranked by cosine similarity in the learned joint
+embedding space. Unlike the PASGeN-based models, this baseline does not output a
+predicted spectrum and was not conditioned on sample-preparation phase.
 
 \section{Evaluation metrics}
 \subsection{Combinatorial retrieval study}
@@ -228,7 +282,7 @@ and record whether the correct structure appears in the top $k$.
 
 \begin{figure}
   \centering
-  \includegraphics[width=\textwidth]{figures/topk_schematic}
+  \includegraphics[width=\textwidth]{figures/topk_schematic.png}
   \caption{Schematic of the combinatorial retrieval pipeline used for the
   Top-$k$ metrics.}
   \label{fig:topk-schematic}
@@ -257,10 +311,12 @@ to standard molecular descriptors. We assemble descriptor vectors for every test
 molecule, remove constant or non-numeric columns, and standardise the remaining
 features before pruning those whose absolute pairwise correlation exceeds 0.9.
 For the retrieval targets we consider the reciprocal rank for each model
-alongside the DimeNet--MPNN difference. We fit partial least squares (PLS) regression models to quantify the
-linear relationships.\cite{woldPLSregressionBasicTool2001} Coefficients and their uncertainty are estimated via
-5000 bootstrap resamples\cite{diciccioBootstrapConfidenceIntervals1996} (with replacement) to obtain two-sided 95\% confidence
-intervals. 
+alongside the PaiNN--MPNN difference. We fit partial least squares (PLS)
+regression models to quantify the linear
+relationships.\cite{woldPLSregressionBasicTool2001} Coefficients and their
+uncertainty are estimated via 5000 bootstrap
+resamples\cite{diciccioBootstrapConfidenceIntervals1996} (with replacement) to
+obtain two-sided 95\% confidence intervals. 
 
 \section{Results and discussion}
 \subsection{Prediction accuracy and retrieval performance}\label{sec:retrieval}
@@ -268,51 +324,83 @@ intervals.
 Because the practical question is ``does the correct structure sit near the top
 of the candidate list?'', we centre this section on retrieval metrics and treat
 global similarity scores as supporting evidence. Figure
-\ref{fig:heat-map-wavenums}\textbf{a} shows a heat map of mean cosine similarity score by
-model and evaluation window; panel \textbf{b} shows Top-1 retrieval accuracy. We focus on
-the 2D MPNN and the MMFF-geometry DimeNet model (referred to as DimeNet for
-brevity), and include a simple Consensus (mean of the two predictions, using
-MMFF geometries for the 3D branch). We also include, for additional context,
-results from DFT (B3LYP/6-31G(d)) and GFN2-xTB calculations. Across windows
-spanning 500--3500\,cm$^{-1}$, we observe that performance varies by region,
-with the 1000--1800\,cm$^{-1}$ range typically easier to predict on average than
-the full window (higher average cosine similarity). However, retrieval accuracy
-benefits from using the full spectrum despite lower mean similarity, consistent
-with more discriminative information being available when all bands are
-considered. The exception to this rule is that DFT-calculated spectra are most
-useful using the 500--1800\,cm$^{-1}$ window, likely because the high-frequency
-region is poorly modelled by gas-phase quantum calculations that omit
-anharmonicity and condensed-phase effects.\cite{isogaiEffectsPressureSolvents2004,hansenNHStretchingFrequencies2021,sibertModelingAnharmonicEffects2023} In particular, experimental peak
-widths are often poorly reproduced by DFT calculations in this wavenumber range.\cite{sibertModelingVibrationalAnharmonicity2019,becInfluenceNonfundamentalModes2017}
+\ref{fig:heat-map-wavenums}\textbf{a} shows a heat map of mean cosine similarity
+score by model and evaluation window; panel \textbf{b} shows Top-1 retrieval
+accuracy. We focus on the 2D MPNN and  MMFF-geometry PaiNN model (referred to as
+PaiNN for brevity), and include a simple ensemble (mean of the two predictions,
+using MMFF geometries for the 3D branch). We also include, for additional
+context, results from DFT (B3LYP/6-31G(d)) and GFN2-xTB calculations. Across
+windows spanning 500--3500\,cm$^{-1}$, we observe that performance varies by
+region, with the 1000--1800\,cm$^{-1}$ range typically easier to predict on
+average than the full window (higher average cosine similarity). However,
+retrieval accuracy benefits from using the full spectrum despite lower mean
+similarity, consistent with more discriminative information being available when
+all bands are considered. The exception to this rule is that DFT-calculated
+spectra are most useful using the 500--1800\,cm$^{-1}$ window, likely because
+the high-frequency region is poorly modelled by gas-phase quantum calculations
+that omit anharmonicity and condensed-phase
+effects.\cite{isogaiEffectsPressureSolvents2004,hansenNHStretchingFrequencies2021,sibertModelingAnharmonicEffects2023}
+In particular, experimental peak widths are often poorly reproduced by DFT
+calculations in this wavenumber
+range.\cite{sibertModelingVibrationalAnharmonicity2019,becInfluenceNonfundamentalModes2017}
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\textwidth]{figures/heat_map_wavenums}
+  \includegraphics[width=\textwidth]{figures/heat_map_wavenums.pdf}
   \caption{\textbf{a} Heat map of mean cosine similarity for
   each model and wavenumber range. \textbf{b} Heat map of Top-1 retrieval
   accuracy for each model and range.}
   \label{fig:heat-map-wavenums}
 \end{figure}
 
-For the fixed 1357-molecule test set under cosine similarity-based retrieval, the Top-1
-success rates inferred from the like-for-like rank tables are \num{\FixedTopOneMPNN} for MPNN,
-\num{\FixedTopOneDimeNet} for DimeNet and \num{\FixedTopOneConsensus} for the MMFF consensus ensemble. In
-absolute counts this equates to \FixedCorrectCountMPNN, \FixedCorrectCountDimeNet{} and \FixedCorrectCountConsensus{} correct
-top-1 identifications respectively, out of \num{1357} queries. DimeNet therefore achieves \FixedCorrectDeltaDimeNetMinusMPNN{}
-more correct identifications over MPNN, while the consensus adds another \FixedCorrectDeltaConsensusMinusDimeNet{} successes
-beyond the 3D model. Mean retrieval rank follows the same trend (\num{\FixedMeanRankMPNN} for MPNN,
-\num{\FixedMeanRankDimeNet} for DimeNet, \num{\FixedMeanRankConsensus} for the consensus). Table\,
-\ref{tab:main-performance} summarises the ten-fold cross-validation Top-1 accuracy and cosine similarity for these models.
-Figure \ref{fig:topk-curves} shows Top-$k$ curves
-(i.e. Top-$k$ accuracy as a function of $k$): the left panel corresponds to the fixed
-1357-molecule test set (enabling the DFT/xTB comparison) and the right panel aggregates
-the ten cross-validation folds for the neural models. Additional comparisons to models
-trained on xTB geometries are included in the Supporting Information.
+For the fixed 1357-molecule test set under cosine similarity-based retrieval,
+the Top-1 success rates inferred from the like-for-like rank tables are
+\num{\FixedTopOneMPNN} for MPNN, \num{\FixedTopOnePaiNN} for PaiNN and
+\num{\FixedTopOneConsensus} for the PaiNN+MPNN ensemble. In absolute counts this
+equates to \FixedCorrectCountMPNN, \FixedCorrectCountPaiNN{} and
+\FixedCorrectCountConsensus{} correct top-1 identifications respectively, out of
+\num{1357} queries. PaiNN therefore achieves \FixedCorrectDeltaPaiNNMinusMPNN{}
+more correct identifications over MPNN, while the ensemble adds another
+\FixedCorrectDeltaConsensusMinusPaiNN{} successes beyond the 3D model. Mean
+retrieval rank follows the same trend (\num{\FixedMeanRankMPNN} for MPNN,
+\num{\FixedMeanRankPaiNN} for PaiNN, \num{\FixedMeanRankConsensus} for the
+ensemble). Table\, \ref{tab:main-performance} summarises the ten-fold
+cross-validation Top-1 accuracy and cosine similarity for these models. The
+original PASGeN baseline is close to, but slightly below, the MPNN model
+(\num{\FixedTopOneOriginalPASGeN} versus \num{\FixedTopOneMPNN} Top-1 accuracy
+on the fixed test set, and $\CrossTopOneOriginalPASGeN \pm
+\CrossTopOneSDOriginalPASGeN$ versus $\CrossTopOneMPNN \pm \CrossTopOneSDMPNN$
+over ten folds). Chemprop-IR, which uses a similar 2D message-passing encoder to
+the MPNN model, performs better than MPNN. Because this model overall has
+substantially more trainable parameters, we treat it primarily as a stronger 2D
+reference model rather than a like-for-like encoder substitution. The
+performance of Chemprop-IR compared to PaiNN is also somewhat closer than the
+MPNN vs PaiNN comparison, but the 3D model still outperforms Chemprop-IR (73.9\%
+vs 70.0\% Top-1 accuracy on the fixed test set). The contrastive learning-based
+method performs substantially worse than the other models, although this is
+likely at least partially due to its architecture not being conditioned on
+sample preparation phase -- this is an obvious area for improvement for such
+approaches. Figure \ref{fig:topk-curves} shows Top-$k$ curves (i.e. Top-$k$
+accuracy as a function of $k$): the left panel corresponds to the fixed
+1357-molecule test set (enabling the DFT/xTB comparison) and the right panel
+aggregates the ten cross-validation folds for the neural models. Additional
+comparisons to models trained on xTB geometries are included in the Supporting
+Information.
+
+Although Top-1 accuracy is the strictest verification metric, Top-$k$ accuracy
+for larger $k$ is also practically relevant. In many structure-elucidation
+workflows, IR would not be used in isolation to make a final assignment, but
+rather to prioritise a small number of plausible candidates for further
+inspection using complementary information such as molecular formula, NMR,
+mass spectrometry, chromatographic behaviour, or synthetic context. In this
+setting, ranking the correct structure within the top few candidates can still
+substantially reduce the search space, even when the IR model alone does not
+place the correct candidate first.\cite{rowlandsAutomaticallyVerifyingChemical2025}
 
 Across the ten cross-validation folds the neural models preserve the same
 ordering: MPNN achieves $\CrossTopOneMPNN \pm \CrossTopOneSDMPNN$ Top-1
-accuracy, DimeNet reaches $\CrossTopOneDimeNet \pm
-\CrossTopOneSDDimeNet$, and the consensus gives $\CrossTopOneConsensus \pm
+accuracy, PaiNN reaches $\CrossTopOnePaiNN \pm
+\CrossTopOneSDPaiNN$, and the ensemble gives $\CrossTopOneConsensus \pm
 \CrossTopOneSDConsensus$ when averaged over folds
 (Table~\ref{tab:main-performance}). Fold-level accuracies for all neural
 variants, including the xTB geometries, appear in \sitab{tab:crossval-folds}.
@@ -323,13 +411,13 @@ to the aggregated ten-fold evaluations summarised in
 Table~\ref{tab:main-performance}.
 
 All pairwise differences in Top-1 accuracy among the learned models are
-statistically significant: exact McNemar tests\cite{mcnemarNoteSamplingError1947,dietterichApproximateStatisticalTests1998} on paired query outcomes reject
-the null of equal accuracy for DimeNet over MPNN ($p=\num{\McNemarPMPNNVsDimeNet}$),
-Consensus over MPNN ($p=\num{\McNemarPMPNNVsConsensus}$) and Consensus over
-DimeNet ($p=\num{\McNemarPDimeNetVsConsensus}$). Bootstrap confidence intervals for the
-Top-1 rates and their pairwise differences are tabulated in the Supporting
-Information (\sitab{tab:top1-bootstrap} and \sitab{tab:top1-mcnemar}); the statistics for the GFN2-xTB DimeNet model appear in \sitab{tab:top1-bootstrap-xtb} and
-\sitab{tab:top1-mcnemar-xtb}.
+statistically significant: exact McNemar
+tests\cite{mcnemarNoteSamplingError1947,dietterichApproximateStatisticalTests1998}
+on paired query outcomes reject the null of equal accuracy for PaiNN over MPNN,
+ensemble over MPNN, and ensemble over PaiNN ($p<0.001$ in all cases). Bootstrap
+confidence intervals for the Top-1 rates and their pairwise differences are
+tabulated in the Supporting Information (\sitab{tab:top1-bootstrap} and
+\sitab{tab:top1-mcnemar}).
 
 For context, physics-based baselines perform markedly worse on this task: on the
 full 500--3500\,cm$^{-1}$ window, a representative DFT setup (B3LYP/6-31G(d)) achieves only
@@ -345,17 +433,78 @@ intensities across phases, enabling stronger verification performance.
 \begin{table}[t]
   \centering
   \footnotesize
-  \caption{Summary of performance on the 500--3500\,cm$^{-1}$ window across the ten cross-validation folds. Uncertainties denote sample standard deviations across folds for both Top-1 accuracy and cosine similarity.}
+  \caption{Summary of performance on the fixed \num{1357}-query benchmark
+  (500--3500\,cm$^{-1}$) and the ten-fold cross-validation benchmark. The
+  contrastive learning-based method is scored with embedding cosine; all other
+  rows use masked spectral cosine. The contrastive learning-based method was
+  only evaluated on the fixed test set, so ten-fold entries are shown as ``-''.}
   \label{tab:main-performance}
   \input{tables/main_performance.tex}
 \end{table}
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/topk}
+  \includegraphics[width=\textwidth]{figures/topk.pdf}
 \caption{Top-$k$ retrieval accuracy curves for the 500--3500\,cm$^{-1}$ window. The left panel evaluates the fixed \num{1357}-molecule test set and includes the physics-based baselines (DFT and xTB), whereas the right panel aggregates predictions across the ten cross-validation folds and therefore only compares the neural networks. Error bars denote 95\% bootstrap confidence intervals over 5000 resamples.}
   \label{fig:topk-curves}
 \end{figure}
+
+To assess how the retrieval results depend on the number and composition of
+candidates, we re-scored the fixed test set using restricted candidate sets
+(Figure~\ref{fig:candidate-set-ablation}). Random candidate sets contain the correct
+structure plus randomly sampled distractors from the fixed-test candidate pool,
+whereas nearest-neighbour candidate sets contain the correct structure plus the
+most similar distractors according to Morgan-fingerprint Tanimoto similarity. As
+expected, Top-1 accuracy decreases as the candidate set grows. The random
+candidate-set curves show the effect of pool size alone, while the
+nearest-Tanimoto curves quantify a harder, chemically enriched setting. At
+\num{250} candidates, for example, PaiNN reaches \num{0.853} Top-1 accuracy on
+random candidate sets but \num{0.765} on nearest-Tanimoto candidate sets; the
+analogous values are \num{0.781} versus \num{0.664} for MPNN. Thus retrieval
+difficulty is controlled not only by candidate-set size, but also by the density
+of structurally similar distractors. These results support the practical use of
+the retrieval workflow while also clarifying that accuracy estimates for a given
+library should be interpreted in terms of candidate-set composition. In practical applications, the candidate set would usually not be an arbitrary
+library of molecules. It would typically be constrained by prior information
+such as molecular formula, elemental composition, synthetic route, known
+impurities, reaction starting materials, or complementary spectral data such as
+NMR or mass spectrometry. The unrestricted fixed-test-set retrieval used here is
+therefore best viewed as a controlled benchmark for comparing methods, whereas
+real candidate sets may be either easier, if strongly constrained by prior
+information, or harder, if enriched with close structural analogues.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.5\textwidth]{figures/candidate_set_ablation_top1_size_curve.pdf}
+  \caption{Effect of candidate-set size and composition on Top-1 retrieval
+  accuracy for the fixed \num{1357}-query benchmark (500--3500\,cm$^{-1}$,
+  masked cosine). Dashed lines show random candidate sets, which contain the
+  correct structure plus randomly sampled distractors; points and error bars
+  show the mean and sample standard deviation across 20 random draws at each
+  candidate count. Solid lines show nearest-Tanimoto candidate sets, which
+  contain the correct structure plus the most structurally similar distractors
+  by Morgan-fingerprint Tanimoto similarity and are deterministic for a given
+  candidate count. Diamonds mark the full candidate set
+  (\num{1357} molecules).}
+  \label{fig:candidate-set-ablation}
+\end{figure}
+
+\subsection{Structure classification characteristic curve benchmark}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/scc_curve.pdf}
+  \caption{SCC curve reproduced using the dataset and evaluation protocol from
+  \cite{rowlandsAutomaticallyVerifyingChemical2025}.}
+  \label{fig:scc-curve}
+\end{figure}
+
+We additionally evaluated both encoders using the structure classification
+characteristic (SCC) curve protocol defined by
+\cite{rowlandsAutomaticallyVerifyingChemical2025}, reproducing the analysis on
+the published dataset. Figure~\ref{fig:scc-curve} shows that the 2D MPNN
+underperforms the 3D PaiNN across the full SCC curve, consistent with the
+performance gap seen in our retrieval metrics.
 
 \subsection{Effect of phase of sample preparation}
 
@@ -364,15 +513,14 @@ accuracy for each model, stratified by the phase of sample preparation (gas,
 liquid, solid). DFT and GFN2-xTB results are included for additional context.
 All models and calculations perform best on gas-phase spectra, likely due to the
 reduced complexity of these spectra compared to condensed-phase measurements.
-For the neural network models, the training data comprised approximately
-80\% gas-phase spectra, which inevitably results in better performance on
-gas-phase test spectra. The consensus ensemble consistently outperforms the
-individual models across all phases, and DimeNet outperforms MPNN in all
-cases.  
+For the neural network models, the training data comprised approximately 80\%
+gas-phase spectra, which inevitably results in better performance on gas-phase test
+spectra. The ensemble of PaiNN and MPNN consistently outperforms the individual
+models across all phases, and PaiNN outperforms MPNN in all cases.  
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\textwidth]{figures/heat_map_phase}
+  \includegraphics[width=\textwidth]{figures/heat_map_phase.pdf}
   \caption{\textbf{a} Heat map of mean cosine similarity for
   each model and experimental phase. \textbf{b} Heat map of Top-1 retrieval
   accuracy for each model and phase. All results are for the
@@ -381,14 +529,14 @@ cases.
 \end{figure}
 
 \subsection{Descriptor analysis: which molecules benefit from 3D?}
-To explore which structural features drive the advantage of the 3D-aware
-DimeNet over the 2D MPNN baseline, we regressed the per-query reciprocal rank
-difference (DimeNet minus MPNN) against the descriptor panel described in the
-supporting information.
-\ref{fig:pls-reciprocal-rank-diff} reports the PLS coefficients together
-with two-sided 95\% bootstrap confidence intervals from 5000 resamples; an
-expanded set of targets, including the individual model coefficients, is shown
-in \sifig{fig:pls-bootstrap-mpnn} and \sifig{fig:pls-bootstrap-dimenet}.
+To explore which structural features drive the advantage of the 3D-aware PaiNN
+encoder over the 2D MPNN baseline, we regressed the per-query reciprocal rank
+difference (PaiNN minus MPNN) against the descriptor panel described in the
+supporting information. Figure~\ref{fig:pls-reciprocal-rank-diff} reports the PLS
+coefficients together with two-sided 95\% bootstrap confidence intervals from
+5000 resamples; an expanded set of targets, including the individual model
+coefficients, is shown in \sifig{fig:pls-bootstrap-mpnn} and
+\sifig{fig:pls-bootstrap-painn}.
 
 Several descriptors exhibit confidence intervals that exclude zero, indicating
 directionally stable relationships. The strongest positive coefficients arise
@@ -409,9 +557,9 @@ molecular structures. Full numeric summaries are provided in
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\textwidth]{figures/pls_bootstrap_diff}
+  \includegraphics[width=\textwidth]{figures/pls_bootstrap_diff.pdf}
   \caption{Bootstrapped partial least squares regression coefficients for the
-  DimeNet minus MPNN reciprocal rank target. Points denote the coefficient
+  PaiNN minus MPNN reciprocal rank target. Points denote the coefficient
   estimate from the full dataset; horizontal bars show 95\% bootstrap confidence
   intervals over \num{5000} resamples.}
   \label{fig:pls-reciprocal-rank-diff}
@@ -419,21 +567,37 @@ molecular structures. Full numeric summaries are provided in
 
 \subsection{Case study}
 Figure \ref{fig:case-studies} collects six representative molecules alongside
-their experimental spectra and the MPNN/DimeNet predictions to illustrate
-qualitative differences between the encoders. We contrast an ``easy''
-gas-phase hydrocarbon, where both encoders closely match experiment, with a
-liquid-phase carbonate whose carbonyl stretch is predicted accurately only by
-DimeNet, illustrating how DimeNet maintains its retrieval advantage as spectral
-complexity grows. To show the complementary failure modes, we also include a
-solid-phase, hydrogen-bond rich example in which the 2D MPNN better aligns
-high-intensity bands. Full per-panel discussion is available in
-Section~\ref{sec:case-study} of the Supporting Information.
+their experimental spectra and the MPNN/PaiNN predictions to illustrate
+qualitative differences between the encoders. In particular, panel \textbf{a}
+shows a cyclic hydrocarbon where both models achieve very high cosine similarity
+(0.974 for MPNN, 0.998 for the 3D model), yet the 3D encoder ranks the structure
+first while MPNN falls to rank 17. The scarcity of diagnostic peaks means a
+near-perfect cosine score is insufficient; small shifts in the
+2950\,\si{\per\centi\metre} band give the 3D model an advantage. Panel
+\textbf{b} covers a similarly simple isothiocyanate measured in the gas phase,
+where both encoders attain Top-1 accuracy (cosine similarity 0.985 for MPNN,
+0.998 for the 3D model), demonstrating that straightforward spectra tend to be
+predicted accurately by either model.
+
+Panel \textbf{c} highlights a liquid-phase cyclic carbonate in which the 3D
+model captures the detailed frequencies and intensities in the fingerprint
+region more faithfully, although both models achieve rank 1. Panel
+\textbf{d} provides a similar example where both models reach Top-1 even
+though the 3D model secures a higher cosine score, demonstrating that retrieval
+difficulty depends strongly on how many look-alike spectra populate the
+candidate set.
+
+Panels \textbf{e} and \textbf{f} showcase hydrogen-bond-rich, solid-phase
+systems with sharp absorption bands. In the example in panel \textbf{e}, the 2D
+encoder obtains a higher cosine similarity, but neither of the models rank the
+correct candidate first. In panel \textbf{f}, both models predict the spectrum
+well, but again neither model succeeds in achieving a top-1 rank.
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\textwidth]{figures/case_studies}
+  \includegraphics[width=\textwidth]{figures/case_studies.pdf}
   \caption{Case study of six representative molecules. For each molecule, the
-  experimental spectrum is shown alongside the predictions from MPNN and DimeNet.
+  experimental spectrum is shown alongside the predictions from MPNN and PaiNN.
   The retrieval rank and cosine similarity score for each model is indicated in parentheses.}
   \label{fig:case-studies}
 \end{figure}
@@ -441,26 +605,26 @@ Section~\ref{sec:case-study} of the Supporting Information.
 \subsection{Computational cost}
 \begin{figure}[h]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/computational_costs}
+  \includegraphics[width=0.6\textwidth]{figures/computational_costs.pdf}
   \caption{Wall times to process the fixed \num{1357}-molecule test set:
-  MPNN 7.4\,s, DimeNet (including MMFF geometry preparation) 1.69\,min, GFN2-xTB 2.67\,h, and
+  MPNN 7.4\,s, PaiNN (including MMFF geometry preparation) 2.18\,min, GFN2-xTB 2.67\,h, and
   DFT \num{1051}\,h on a 16-thread CPU (plus an A100 GPU for neural inference).}
   \label{fig:computational-costs}
 \end{figure}
 Figure \ref{fig:computational-costs} shows that MPNN delivers the desired
 spectra for all 1357 queries within seconds because it operates directly on 2D
-graphs, whereas DimeNet spends additional time on MMFF geometry preparation yet
+graphs, whereas PaiNN spends additional time on MMFF geometry preparation yet
 remains two orders of magnitude faster than the xTB and DFT baselines. The MMFF
 fine-tuned variant therefore preserves the 3D accuracy gains without reintroducing
 expensive quantum calculations.
 
 \section{Conclusions}
 This work re-examines PASGeN, comparing models which use the original 2D encoder
-(MPNN) with models based on a 3D encoder (DimeNet). We train all models on
+(MPNN) with models based on a 3D encoder (PaiNN). We train all models on
 \num{13568} experimental IR spectra using ten-fold cross validation and evaluate
 structure verification via large-scale retrieval against a large number of
-possible candidates. The consensus achieves 75.1\% Top-1 accuracy compared
-with 74.4\% for DimeNet and 63.9\% for MPNN (Table~\ref{tab:main-performance}).
+possible candidates. The ensemble achieves 76.0\% Top-1 accuracy compared
+with 73.9\% for PaiNN and 62.9\% for MPNN (Table~\ref{tab:main-performance}).
 Both models show performance substantially above that of the DFT/xTB baselines,
 indicating that ML models are better able to efficiently generate accurate
 spectra that are useful for structure verification, with the caveat that
@@ -469,17 +633,25 @@ likely to be limited.
 
 These results highlight the potential of IR spectra as reliable structural
 fingerprints, as well as showing that incorporation of 3D molecular geometries
-improves structure verification performance. From a practical standpoint, we
-recommend the consensus ensemble when inference cost allows, because it
+improves structure verification performance. This makes the approach especially
+relevant for candidate-ranking problems in which an experimental IR spectrum
+must distinguish among plausible structures, but full quantum-chemical treatment
+of every candidate would be too expensive. From a practical standpoint, we
+recommend the ensemble of PaiNN + MPNN when inference cost allows, because it
 preserves the advantages of the 3D model while averaging over model-specific
 errors. Where speed is the primary concern, the 2D MPNN offers a fast and
-reliable alternative whose predictions still benefit the ensemble.
+reliable alternative whose predictions still benefit the ensemble. More
+generally, these results suggest that spectrum prediction frameworks beyond
+PASGeN may also benefit from 3D geometric information when candidate-ranking
+structure verification is the target task, provided that the additional
+conformer-generation cost is acceptable.
 
 \section*{Data and Code Availability}
 All code required to reproduce the results in this manuscript is available at
-\url{https://github.com/Goodman-lab/pasgen}. Results of GFN2-xTB and DFT calculations, trained model
-files and prediction outputs are available on Zenodo: \url{https://doi.org/10.5281/zenodo.18471841}. Experimental
-IR spectra are from the NIST Chemistry WebBook.
+\url{https://github.com/Goodman-lab/pasgen}. Results of GFN2-xTB and DFT
+calculations, trained model files and prediction outputs are available on
+Zenodo: \url{https://doi.org/10.5281/zenodo.20069940}. Experimental IR spectra
+are from the NIST Chemistry WebBook.
 
 \section*{Acknowledgements}
 We thank AstraZeneca for funding support for JBR. JBR is

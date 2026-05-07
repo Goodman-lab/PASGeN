@@ -1,10 +1,11 @@
 \begin{table}[h]
   \centering
-  \small
+  \scriptsize
   \caption{Descriptors, retrieval ranks, and cosine similarity to experiment for the six case-study molecules.}
+  \resizebox{\textwidth}{!}{%
   \begin{tabular}{l l c c c c c c c c}
     \toprule
-    ID & Group & $f_\mathrm{sp^3}$ & $n_\mathrm{sat\,rings}$ & Balaban $J$ & TPSA & MPNN rank & DimeNet rank & Cos(MPNN, exp) & Cos(DimeNet, exp) \\
+    ID & Group & Fraction of sp$^3$ carbon atoms & Number of saturated rings & Balaban $J$ index & Topological polar surface area & MPNN rank & PaiNN rank & Cos(MPNN, exp) & Cos(PaiNN, exp) \\
     \midrule
     397 & high & 1.00 & 0 & 3.26 & 26.3 & 1 & 1 & 0.841 & 0.902 \\
     918 & high & 1.00 & 0 & 3.14 & 35.5 & 1 & 1 & 0.897 & 0.933 \\
@@ -14,5 +15,6 @@
     2795 & low & 0.00 & 0 & 3.00 & 43.1 & 2 & 1 & 0.632 & 0.684 \\
     \bottomrule
   \end{tabular}
+  }
   \label{tab:case-study}
 \end{table}

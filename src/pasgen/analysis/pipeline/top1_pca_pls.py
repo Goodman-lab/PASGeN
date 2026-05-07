@@ -14,6 +14,8 @@ from sklearn.cross_decomposition import PLSRegression
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
+from pasgen.analysis.pipeline import plots_config as cfg
+
 DEFAULT_BOOTSTRAP_QUANTILES = (0.025, 0.975)
 DEFAULT_OUTPUT_DIR = Path("analysis/pipeline/plots")
 
@@ -35,6 +37,18 @@ def latex_escape_identifier(text: str) -> str:
     for char in text:
         escaped.append(replacements.get(char, char))
     return "".join(escaped)
+
+
+def descriptor_display_name(feature: str) -> str:
+    """Return manuscript-facing descriptor names without internal abbreviations."""
+    key = feature.lower()
+    if key in cfg.DESC_DISPLAY:
+        return cfg.DESC_DISPLAY[key]
+    return feature.replace("_", " ").title()
+
+
+def descriptor_display_latex(feature: str) -> str:
+    return descriptor_display_name(feature)
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -65,8 +79,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--models",
         nargs="+",
         default=[
-            "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds",
-            "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds",
+            "mpnn_mpnn_e128_h256_s32_m4_10_folds",
+            "painn_painn_e128_h256_s32_i6_10_folds_fix20260403",
         ],
         help="Models to include; must appear in ranks CSV",
     )
@@ -583,13 +597,13 @@ def export_latex_table(
     table_path = tables_root / "pls_bootstrap_diff.tex"
 
     lines = [
-        "\\begin{tabular}{lrrr}",
+        "\\begin{tabular}{p{0.48\\textwidth}rrr}",
         "\\toprule",
         "Feature & Coefficient & 95\\% CI & $p$ \\\\ \\midrule",
     ]
     for _, row in subset.iterrows():
         feature = str(row["feature"])
-        feature_tex = latex_escape_identifier(feature)
+        feature_tex = descriptor_display_latex(feature)
         coef = f"{row[key_col]:+0.3f}"
         ci = f"[{row['ci_low']:+0.3f}, {row['ci_high']:+0.3f}]"
         p_val = float(row.get("two_sided_p", float("nan")))
@@ -599,7 +613,7 @@ def export_latex_table(
             p_str = f"{p_val:.1e}"
         else:
             p_str = f"{p_val:.3f}"
-        lines.append(f"\\texttt{{{feature_tex}}} & {coef} & {ci} & {p_str} \\\\")
+        lines.append(f"{feature_tex} & {coef} & {ci} & {p_str} \\\\")
     lines.extend(["\\bottomrule", "\\end{tabular}"])
 
     table_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -613,12 +627,12 @@ def export_latex_table(
 
 def plot_bootstrap_summary(summary_df: pd.DataFrame, args: argparse.Namespace) -> None:
     FORMATTED_TARGETS = {
-        "top1_mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds": "Top-1 MPNN",
-        "top1_dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds": "Top-1 DimeNet",
-        "reciprocal_rank_mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds": "Reciprocal Rank MPNN",
-        "reciprocal_rank_dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds": "Reciprocal Rank DimeNet",
-        "top1_diff_dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_minus_mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds": "Top-1 Difference (DimeNet - MPNN)",
-        "reciprocal_rank_diff_dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds_minus_mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds": "(DimeNet - MPNN)",
+        "top1_mpnn_mpnn_e128_h256_s32_m4_10_folds": "Top-1 MPNN",
+        "top1_painn_painn_e128_h256_s32_i6_10_folds_fix20260403": "Top-1 PaiNN",
+        "reciprocal_rank_mpnn_mpnn_e128_h256_s32_m4_10_folds": "Reciprocal Rank MPNN",
+        "reciprocal_rank_painn_painn_e128_h256_s32_i6_10_folds_fix20260403": "Reciprocal Rank PaiNN",
+        "top1_diff_painn_painn_e128_h256_s32_i6_10_folds_fix20260403_minus_mpnn_mpnn_e128_h256_s32_m4_10_folds": "Top-1 Difference (PaiNN - MPNN)",
+        "reciprocal_rank_diff_painn_painn_e128_h256_s32_i6_10_folds_fix20260403_minus_mpnn_mpnn_e128_h256_s32_m4_10_folds": "(PaiNN - MPNN)",
 
     }
     if summary_df.empty:
@@ -639,22 +653,22 @@ def plot_bootstrap_summary(summary_df: pd.DataFrame, args: argparse.Namespace) -
         if subset.empty:
             continue
 
-        x_pos = np.arange(len(subset))
+        y_pos = np.arange(len(subset))
         point = subset[key_col].to_numpy()
         err_low = point - subset["ci_low"].to_numpy()
         err_high = subset["ci_high"].to_numpy() - point
 
         colors = np.where(subset["ci_excludes_zero"], "#d62728", "#1f77b4")
 
-        fig_width = max(8, 0.6 * len(subset))
-        fig, ax = plt.subplots(figsize=(fig_width, 6))
-        ax.axhline(0.0, color="#444444", linewidth=1, linestyle="--", alpha=0.7)
+        fig_height = max(5, 0.34 * len(subset))
+        fig, ax = plt.subplots(figsize=(8, fig_height))
+        ax.axvline(0.0, color="#444444", linewidth=1, linestyle="--", alpha=0.7)
 
-        for x, y, lo, hi, color in zip(x_pos, point, err_low, err_high, colors):
+        for y, x, lo, hi, color in zip(y_pos, point, err_low, err_high, colors):
             ax.errorbar(
                 x,
                 y,
-                yerr=[[lo], [hi]],
+                xerr=[[lo], [hi]],
                 fmt="o",
                 color=color,
                 ecolor=color,
@@ -662,14 +676,14 @@ def plot_bootstrap_summary(summary_df: pd.DataFrame, args: argparse.Namespace) -
                 capsize=4,
             )
 
-        ax.set_xticks(x_pos)
-        ax.set_xticklabels(subset["feature"], rotation=45, ha="right")
-        ax.set_ylabel("PLS coefficient")
+        ax.set_yticks(y_pos)
+        ax.set_yticklabels([descriptor_display_name(str(feature)) for feature in subset["feature"]])
+        ax.set_xlabel("PLS coefficient")
         formatted_name = FORMATTED_TARGETS.get(target, target)
         ax.set_title(f"PLS coefficients for {formatted_name} (95% CI)")
 
-        ax.set_xlim(-0.5, len(subset) - 0.5)
-        ax.grid(axis="y", linestyle=":", alpha=0.4)
+        ax.set_ylim(-0.5, len(subset) - 0.5)
+        ax.grid(axis="x", linestyle=":", alpha=0.4)
         plt.tight_layout()
 
         safe_target = (
@@ -678,8 +692,10 @@ def plot_bootstrap_summary(summary_df: pd.DataFrame, args: argparse.Namespace) -
             .replace("-", "_")
             .replace("__", "_")
         )
-        plot_path = output_dir / f"pls_bootstrap_{safe_target}.pdf"
-        plt.savefig(plot_path, dpi=300)
+        plot_path_pdf = output_dir / f"pls_bootstrap_{safe_target}.pdf"
+        plot_path_png = output_dir / f"pls_bootstrap_{safe_target}.png"
+        plt.savefig(plot_path_pdf, dpi=300)
+        plt.savefig(plot_path_png, dpi=300)
         plt.close(fig)
 
 

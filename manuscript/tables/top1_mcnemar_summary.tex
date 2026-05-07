@@ -1,8 +1,8 @@
 \begin{tabular}{llcccccc}
 \toprule
 Model A & Model B & $\Delta$Top-1 & 95\% CI & $n_{01}$ & $n_{10}$ & Discordant & McNemar $p$ \\ \midrule
-MPNN & DimeNet & -0.105 & [-0.112, -0.097] & 2199 & 779 & 2978 & 3.4e-155 \\
-MPNN & Consensus & -0.112 & [-0.118, -0.105] & 1824 & 311 & 2135 & 9.5e-260 \\
-DimeNet & Consensus & -0.007 & [-0.012, -0.002] & 722 & 629 & 1351 & 1.2e-02 \\
+MPNN & PaiNN & -0.095 & [-0.103, -0.087] & 2237 & 952 & 3189 & $<0.001$ \\
+MPNN & Chemprop-IR & -0.071 & [-0.079, -0.063] & 2025 & 1065 & 3090 & $<0.001$ \\
+PaiNN & Chemprop-IR & +0.024 & [+0.016, +0.031] & 1107 & 1432 & 2539 & $<0.001$ \\
 \bottomrule
 \end{tabular}

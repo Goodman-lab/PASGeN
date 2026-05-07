@@ -1,4 +1,5 @@
 .venv/
+.tmp/
 spectrum_plots/
 data/*
 !data/sample/
@@ -23,10 +24,7 @@ __pycache__/
 test_jdx.py
 pasgen_pid.txt
 *.png
-!manuscript/figures/workflow.png
-!manuscript/figures/topk_schematic.png
-!manuscript/figures/computational_costs.png
-!manuscript/figures/nist_mw_histogram.png
+!manuscript/figures/*.png
 /plots/
 dataset/
 *.txt

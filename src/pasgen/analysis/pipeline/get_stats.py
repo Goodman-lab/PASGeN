@@ -230,21 +230,17 @@ def _run_scenario(
 
 def _build_crossval_config(results_dir: Path, metric: str, suffix: str = "") -> ScenarioConfig:
     models = [
-        ModelSpec("mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds", "MPNN"),
-        ModelSpec("dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds", "DimeNet"),
-        ModelSpec("consensus_dimenet_mmff_mpnn_10_folds", "Consensus"),
-        ModelSpec("dimenet_pretrained_dimenet_e128_h256_s32_b6_10_folds", "DimeNet (xTB)"),
-        ModelSpec("consensus_dimenet_mpnn_10_folds", "Consensus (xTB)"),
+        ModelSpec("mpnn_mpnn_e128_h256_s32_m4_10_folds", "MPNN"),
+        ModelSpec("painn_painn_e128_h256_s32_i6_10_folds_fix20260403", "PaiNN"),
+        ModelSpec(
+            "chemprop_ir_published_experimental_recipe_single_model_mpnn_pretrained_split_10_folds_gpu_full_prepmask_only",
+            "Chemprop-IR",
+        ),
     ]
     pairs = [
         (models[0], models[1]),
         (models[0], models[2]),
         (models[1], models[2]),
-        (models[1], models[3]),
-        (models[2], models[4]),
-        (models[0], models[3]),
-        (models[0], models[4]),
-        (models[3], models[4]),
     ]
     return ScenarioConfig(
         name=f"crossval{suffix}",
@@ -263,11 +259,12 @@ def _build_crossval_config(results_dir: Path, metric: str, suffix: str = "") -> 
 
 def _build_fixed_config(results_dir: Path, metric: str, suffix: str = "") -> ScenarioConfig:
     models = [
-        ModelSpec("mpnn_pretrained_mpnn_e128_h256_s32_m4", "MPNN"),
-        ModelSpec("dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff", "DimeNet"),
-        ModelSpec("consensus_dimenet_mpnn_mmff", "Consensus"),
-        ModelSpec("dimenet_pretrained_dimenet_e128_h256_s32_b6", "DimeNet (xTB)"),
-        ModelSpec("consensus_dimenet_mpnn", "Consensus (xTB)"),
+        ModelSpec("mpnn_mpnn_e128_h256_s32_m4", "MPNN"),
+        ModelSpec("painn_painn_e128_h256_s32_i6_fix20260403", "PaiNN"),
+        ModelSpec(
+            "chemprop_ir_published_experimental_recipe_single_model_mpnn_pretrained_fixed_split_gpu_full_prepmask_only",
+            "Chemprop-IR",
+        ),
         ModelSpec("dft_calc", "DFT (B3LYP/6-31G(d))"),
         ModelSpec("xtb_calc", "GFN2-xTB"),
     ]

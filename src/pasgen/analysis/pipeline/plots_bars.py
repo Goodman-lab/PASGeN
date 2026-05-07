@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv as _csv
 import os
+import textwrap
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -711,7 +712,7 @@ def render_stratified_bar(
             f"{payload.descriptor_display}: Top 20% vs Bottom 20% ({ci_txt}) — "
             f"{payload.window_pretty} cm$^{{-1}}$"
         )
-    ax.set_title(title)
+    ax.set_title(textwrap.fill(title, width=34), fontsize=10)
     if legend:
         ax.legend(
             frameon=False,
@@ -748,8 +749,8 @@ def plot_stratified_top_bottom_from_ranks(
     bootstrap_iters: int = 5000,
     bootstrap_ci: float = 95.0,
     bootstrap_seed: int = 0,
-    did_model_3d: str = 'dimenet_pretrained_dimenet_e128_h256_s32_b6',
-    did_model_2d: str = 'mpnn_pretrained_mpnn_e128_h256_s32_m4',
+    did_model_3d: str = 'painn_painn_e128_h256_s32_i6_fix20260403',
+    did_model_2d: str = 'mpnn_mpnn_e128_h256_s32_m4',
     phase: str | None = None,
     models_requested: list[str] | None = None,
     descriptor_splits: Mapping[str, Mapping[str, Any]] | None = None,

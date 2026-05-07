@@ -47,10 +47,10 @@
 We downloaded around \num{16000} digitised IR spectra from the NIST
 WebBook\cite{nistmassspectrometrydatacenterInfraredSpectraa} using a
 BeautifulSoup script.\cite{saquerInfraredSpectraPrediction2024} All traces were
-converted to absorbance units in \si{\per\centi\metre}, interpolated onto the
-4\,\si{\per\centi\metre} grid used by PASGeN, and normalised to unit intensity
-prior to training. We map solution-phase entries onto the liquid category to
-align with the gas/liquid/solid phase embeddings consumed by the decoder.
+converted to absorbance, interpolated onto the 4\,\si{\per\centi\metre} grid
+used by PASGeN, and normalised to unit intensity prior to training. We map
+solution-phase entries onto the liquid category to align with the
+gas/liquid/solid phase embeddings consumed by the decoder.
 
 \subsection{Structural filtering and conformers}
 For every curated molecule we generated up to ten 3D conformers via RDKit's
@@ -66,29 +66,21 @@ unique structures), of which \num{13568} include a phase-tagged experimental IR
 spectrum suitable for learning experiments.
 
 \subsection{Dataset summary}
-Table~\ref{tab:nist_dataset_summary} summarises the curated NIST IR dataset
-used in this work, including the distribution of sample preparation methods and
-solvents for solution-phase spectra. Most of the solution-phase spectra are 'Multiple solvents' because the dataset contains lots of spectra recorded in two solvents for different ranges of the spectrum.
+Table~\ref{tab:nist_dataset_summary} summarises the curated NIST IR dataset used
+in this work, including the distribution of sample preparation methods and
+solvents for solution-phase spectra. Most of the solution-phase spectra are
+labelled 'Multiple solvents' because the dataset contains lots of spectra
+recorded in two solvents for different ranges of the spectrum.
 
 \input{tables/nist_dataset_summary.tex}
 
 Figure \ref{fig:mw-histogram} shows the molecular weight distribution for the dataset.
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\textwidth]{figures/nist_mw_histogram}
+  \includegraphics[width=\textwidth]{figures/nist_mw_histogram.png}
   \caption{Molecular weight distribution for the curated NIST IR dataset.}
   \label{fig:mw-histogram}
 \end{figure}
-
-\subsection{Pretraining dataset}
-For pretraining, we used 50000 spectra computed at the GFN2-xTB level of theory
-from McGill \emph{et al.}\cite{mcgillPredictingInfraredSpectra2021b} This number
-of structures was chosen to keep the computational cost of pretraining
-manageable while retaining a large and diverse dataset. The sample used was a
-fixed subset of the full dataset, with the aim of exposing the model to a broad
-range of approximate IR spectra rather than optimising the composition of the
-pretraining corpus. The compound IDs used for pretraining may be found in the
-Apollo repository associated with this work.
 
 \section{Masking of Sample-Preparation Artefacts}\label{sec:masking}
 We parsed each NIST ``State'' string with a rules-based extractor that recognises
@@ -157,19 +149,10 @@ dropout of 0.1. Each atom is featurised by concatenating the 200-dimensional
 an aromatic flag, the RDKit degree, and the total hydrogen count. Bonds are
 represented by a one-hot encoding of the RDKit bond type. Phase encoding is
 concatenated to edge features, and the pooled molecular embedding is
-L2-normalised prior to projection. For the 3D encoder we use DimeNet, which
-performs directional message passing using distance and angular basis functions
-with hidden size 128, six interaction blocks, five spherical and four radial
-basis functions, a 5.0\,\AA\ cutoff, and a maximum of 32 neighbours. We
-aggregate edge embeddings from the last interaction block to form atom
-embeddings; molecular embeddings are obtained by add-pooling followed by L2
-normalisation and projection. In addition to these two encoders, we form a
-Consensus ensemble by averaging the predicted intensity vectors from the two
-models and reapplying the same normalisation as for single models. If $y^{(2D)}$
-and $y^{(3D)}$ are predictions on grid $x$ with mask $m$, the ensemble
-prediction is $\tilde y = \mathrm{Norm}\bigl(\tfrac{1}{2}(y^{(2D)}+y^{(3D)});\,
-x, m\bigr)$, where $\mathrm{Norm}$ denotes normalisation over masked regions as
-described in the main text.
+L2-normalised prior to projection. For the 3D encoder we use PaiNN, an
+equivariant message-passing network with hidden size 128, six interaction
+blocks, and a 5.0\,\AA\ cutoff. Molecular embeddings are obtained by add-pooling
+followed by L2 normalisation and projection.
 
 \begin{table}[h]
 \centering
@@ -185,7 +168,7 @@ Decoder MLP & 256 hidden, LeakyReLU + 32 proj + output \\
 Phase embedding & 32-dim (joined with atom features via attention pooling) \\
 MPNN hidden size & 128 (NNConv), dropout 0.1 \\
 MPNN depth & 4 message-passing steps \\
-DimeNet & hidden 128, blocks 6, spherical 5, radial 4, cutoff 5.0\,\AA \\
+PaiNN & hidden 128, interaction blocks 6, cutoff 5.0\,\AA \\
 Optimizer & AdamW (lr $5\times10^{-4}$, weight decay $10^{-4}$) \\
 Batch size & 32 \\
 Epochs (max) & 500; early stopping: patience 20, min-delta $10^{-4}$ \\
@@ -209,39 +192,20 @@ Section~\ref{sec:masking}, and the final term enforces conformer consistency
 ($\lambda=0.1$) by penalising the predictions from two independently sampled
 conformers of the same molecule (the term vanishes when only one conformer is
 available). The 3D models draw one conformer per step from the precomputed ETKDG
-ensemble (up to ten members). We pretrain on GFN2-xTB spectra broadened with a
-learned surrogate following McGill\cite{mcgillPredictingInfraredSpectra2021b}
-before fine-tuning on the experimental NIST data.
+ensemble (up to ten members).
 
 \section{Additional Results}
-Figure~\ref{fig:topk-pretrained} shows Top-$k$ curves for pretrained and scratch
-models to illustrate the effect of pretraining. The performance lift that
-pretraining gives appears to be fairly modest, however the cross-fold variance
-is reduced for the pretrained models. For MPNN, pretraining improves the
-mean Top-1 accuracy by $\PretrainTopOneDeltaMPNN$ (from $\PretrainTopOneMeanScratchMPNN$
-to $\PretrainTopOneMeanPreMPNN$) while lowering the cross-fold standard deviation by
-$\PretrainTopOneSdReductionMPNN$ (from $\PretrainTopOneSdScratchMPNN$ to $\PretrainTopOneSdPreMPNN$).
-DimeNet follows the same pattern, with a $\PretrainTopOneDeltaDimeNet$ absolute Top-1
-gain and a $\PretrainTopOneSdReductionDimeNet$ reduction in fold-to-fold variability.
-
-\begin{figure}
-  \centering
-  \includegraphics[width=\textwidth]{figures/topk_pretrained}
-  \caption{Top-$k$ curve using the cross-validated results, showing the difference between the pretrained and directly trained models.}
-  \label{fig:topk-pretrained}
-\end{figure}
-
 We additionally include combinatorial retrieval results obtained using the
 spectral information similarity (SIS) metric instead of cosine similarity.
 Figures~\ref{fig:sis-windows}--\ref{fig:sis-topk} mirror the main text plots
-under SIS-based ranking: DimeNet and the 2D/3D consensus remain the
-strongest performers across all windows and phases, suggesting
+under SIS-based ranking: the relative ordering between the stronger 2D/3D
+learned models is broadly consistent across windows and phases, suggesting
 that our conclusions are insensitive to the particular spectral similarity
 metric used to form retrieval rankings.
 
 \begin{figure}
   \centering
-  \includegraphics[width=\textwidth]{figures/heat_map_wavenums_sis}
+  \includegraphics[width=\textwidth]{figures/heat_map_wavenums_sis.pdf}
   \caption{\textbf{a} Heat map of mean SIS for each model and wavenumber range.
   \textbf{b} Heat map of Top-1 retrieval accuracy when candidates are ranked by SIS.}
   \label{fig:sis-windows}
@@ -249,7 +213,7 @@ metric used to form retrieval rankings.
 
 \begin{figure}
   \centering
-  \includegraphics[width=\textwidth]{figures/heat_map_phase_sis}
+  \includegraphics[width=\textwidth]{figures/heat_map_phase_sis.pdf}
   \caption{\textbf{a} Mean SIS by preparation phase and model. \textbf{b} SIS-ranked
   Top-1 retrieval accuracy by phase.}
   \label{fig:sis-phase}
@@ -257,7 +221,7 @@ metric used to form retrieval rankings.
 
 \begin{figure}
   \centering
-  \includegraphics[width=\textwidth]{figures/topk_sis}
+  \includegraphics[width=\textwidth]{figures/topk_sis.pdf}
   \caption{Top-$k$ retrieval accuracy curves when SIS governs the ranking. \textbf{a}
   Results on the fixed 1357-molecule test set (including DFT and GFN2-xTB baselines); error bars denote the bootstrap standard deviation. \textbf{b}
   Results for the neural models over the ten cross-validation folds.
@@ -271,15 +235,12 @@ per-query success indicators (5000 resamples) for each model and report the
 resulting 95\% confidence intervals alongside standard errors and raw counts
 (Table~\ref{tab:top1-bootstrap}). Pairwise comparisons between models use exact
 McNemar tests over the discordant query outcomes (Table~\ref{tab:top1-mcnemar}).
-The consensus significantly outperforms both the 2D MPNN and the 
-DimeNet model.
 
 The ten-fold cross-validation experiment over the full dataset is summarised in Table~\ref{tab:crossval-folds}, which reports Top-1 accuracy for each held-out fold together with the mean and sample standard deviation for every neural model. The fold-averaged values coincide with the headline retrieval rates reported in the main text.
 
-For completeness we also tabulate the retrieval statistics for DimeNet
-models trained and evaluated using GFN2-xTB geometries (Tables~\ref{tab:top1-bootstrap-xtb}
-and \ref{tab:top1-mcnemar-xtb}). These xTB models show very similar performance to the MMFF models, and they provide the starting point for the
-MMFF fine-tuning procedure described in the main text.
+For completeness we also provide compact-format variants of the same retrieval
+summaries (Tables~\ref{tab:top1-bootstrap-xtb} and
+\ref{tab:top1-mcnemar-xtb}).
 
 \begin{table}[t]
   \centering
@@ -310,8 +271,8 @@ MMFF fine-tuning procedure described in the main text.
 \begin{table}[t]
   \centering
   \footnotesize
-  \caption{Bootstrap Top-1 retrieval accuracy estimates for the xTB-geometry
-  models (500--3500\,cm$^{-1}$ window).}
+  \caption{Bootstrap Top-1 retrieval accuracy estimates in compact format
+  (500--3500\,cm$^{-1}$ window).}
   \label{tab:top1-bootstrap-xtb}
   \input{tables/top1_bootstrap_summary_xtb.tex}
 \end{table}
@@ -319,7 +280,7 @@ MMFF fine-tuning procedure described in the main text.
 \begin{table}[t]
   \centering
   \footnotesize
-  \caption{Pairwise Top-1 retrieval comparisons for the xTB-geometry models.}
+  \caption{Pairwise Top-1 retrieval comparisons in compact format.}
   \label{tab:top1-mcnemar-xtb}
   \input{tables/top1_mcnemar_summary_xtb.tex}
 \end{table}
@@ -358,7 +319,7 @@ geometries.
 \begin{table}[t]
   \centering
   \footnotesize
-  \caption{Bootstrap Top-1 retrieval accuracy estimates for the xTB-geometry models when SIS defines the ranking.}
+  \caption{Bootstrap Top-1 retrieval accuracy estimates in compact format when SIS defines the ranking.}
   \label{tab:top1-bootstrap-xtb-sis}
   \input{tables/top1_bootstrap_summary_xtb_sis.tex}
 \end{table}
@@ -366,7 +327,7 @@ geometries.
 \begin{table}[t]
   \centering
   \footnotesize
-  \caption{Pairwise Top-1 retrieval comparisons for the xTB-geometry models under SIS-based ranking.}
+  \caption{Pairwise Top-1 retrieval comparisons in compact format under SIS-based ranking.}
   \label{tab:top1-mcnemar-xtb-sis}
   \input{tables/top1_mcnemar_summary_xtb_sis.tex}
 \end{table}
@@ -378,31 +339,31 @@ percentile cuts and report Top-1 accuracy with 95\% bootstrap confidence
 intervals (5000 resamples). The subsets are univariate and so do not account for
 confounding variables. In addition, highly skewed descriptors can leave one
 subset much larger than the other. The plots should therefore be read as
-descriptive summaries that demonstrate the qualitative trends from the main text: molecules with a high fraction of sp$^\text{3}$ atoms or atoms in aliphatic rings give the 3D DimeNet a bigger advantage, whereas compactness descriptors such as
+descriptive summaries that demonstrate the qualitative trends from the main text: molecules with a high fraction of sp$^\text{3}$ atoms or atoms in aliphatic rings give PaiNN a bigger advantage, whereas compactness descriptors such as
 Balaban~$J$ or a large number of hydrogen bond donors narrow the gap and make the 2D MPNN more competitive.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/descriptor_stratified_panel}
+  \includegraphics[width=\textwidth]{figures/descriptor_stratified_panel.pdf}
   \caption{Cross-validated Top-1 accuracy (500--3500\,cm$^{-1}$, cosine-ranked)
   for descriptor-defined ``low'' (salmon) and ``high'' (dark red) subsets,
   obtained via 20\% percentile splits (note that skewed descriptors lead to
-  unequal subset sizes). Bars show DimeNet (left) and MPNN (right); error bars
+  unequal subset sizes). Bars show PaiNN (left) and MPNN (right); error bars
   denote 95\% per-query bootstrap confidence intervals over 5\,000 resamples.}
   \label{fig:descriptor-stratified}
 \end{figure}
 
 \section{Regression-on-ranks: Additional Results}
 Table~\ref{tab:pls-bootstrap-diff} reports the leading coefficients for the difference target, while
-Figures~\ref{fig:pls-bootstrap-mpnn} and \ref{fig:pls-bootstrap-dimenet}
+Figures~\ref{fig:pls-bootstrap-mpnn} and \ref{fig:pls-bootstrap-painn}
 summarise the individual encoder fits. Despite several statistically robust
-associations, most notably ring fractions in favour of DimeNet and compactness
+associations, most notably ring fractions in favour of PaiNN and compactness
 metrics in favour of MPNN, the effect sizes are fairly small.
 
 \begin{table}[t]
   \centering
   \footnotesize
-  \caption{Bootstrapped PLS coefficients for the DimeNet minus MPNN reciprocal
+  \caption{Bootstrapped PLS coefficients for the 3D-model minus MPNN reciprocal
   rank target. Coefficients are means over 5000 resamples with 95\% confidence
   intervals and two-sided bootstrap \(p\)-values.}
   \label{tab:pls-bootstrap-diff}
@@ -412,7 +373,7 @@ metrics in favour of MPNN, the effect sizes are fairly small.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/pls_bootstrap_mpnn}
+  \includegraphics[width=\textwidth]{figures/pls_bootstrap_mpnn.pdf}
   \caption{Bootstrapped PLS coefficients for the MPNN reciprocal rank target.
   Points denote full-sample coefficient estimates; horizontal bars indicate 95\%
   confidence intervals across 5000 bootstrap resamples.}
@@ -421,38 +382,12 @@ metrics in favour of MPNN, the effect sizes are fairly small.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/pls_bootstrap_dimenet}
-  \caption{Bootstrapped PLS coefficients for the DimeNet reciprocal rank
+  \includegraphics[width=\textwidth]{figures/pls_bootstrap_painn.pdf}
+  \caption{Bootstrapped PLS coefficients for the 3D-model reciprocal rank
   target. Points denote full-sample coefficient estimates; horizontal bars
   indicate 95\% confidence intervals across 5000 bootstrap resamples.}
-  \label{fig:pls-bootstrap-dimenet}
+  \label{fig:pls-bootstrap-painn}
 \end{figure}
-
-\section{Case Study Discussion}\label{sec:case-study}
-The main-text case-study figure contains six panels (\textbf{a}--\textbf{f})
-that show qualitative successes and failures of the MPNN and DimeNet
-encoders. Panel \textbf{a} shows a cyclic hydrocarbon where both models achieve
-very high cosine similarity (0.972 for MPNN, 0.996 for DimeNet), yet the 3D
-encoder ranks the structure second while MPNN falls to rank 24. The scarcity of
-diagnostic peaks means a perfect cosine score is insufficient; small shifts in
-the 2950\,\si{\per\centi\metre} band give DimeNet an advantage. Panel
-\textbf{b} covers a similarly simple isothiocyanate measured in the gas phase,
-where both encoders attain Top-1 accuracy (cosine similarity 0.991 for MPNN,
-0.993 for DimeNet), demonstrating that straightforward spectra tend to be
-predicted accurately by either model.
-
-Panel \textbf{c} highlights a liquid-phase cyclic carbonate in which DimeNet
-captures the carbonyl stretch near 1750\,\si{\per\centi\metre} and the
-fingerprint detail more faithfully, giving rank 1 compared with rank 8 for
-MPNN. Panel \textbf{d} provides a contrasting example where both models reach
-Top-1 even though DimeNet secures a higher cosine score, demonstrating that
-retrieval difficulty depends strongly on how many look-alike spectra populate
-the candidate set.
-
-Panels \textbf{e} and \textbf{f} showcase hydrogen-bond-rich, solid-phase
-systems with sharp absorption bands. Here the 2D encoder better aligns the
-1500\,\si{\per\centi\metre} intensity pattern, delivering Top-1 retrieval versus
-rank 7 for DimeNet in panel \textbf{f}.
 
 \clearpage
 \bibliography{references}

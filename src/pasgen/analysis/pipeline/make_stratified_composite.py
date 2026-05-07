@@ -33,7 +33,10 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--empirical_min", type=float, default=None)
     ap.add_argument("--empirical_max", type=float, default=None)
     ap.add_argument("--phase", default=None, help="Optional phase filter (gas/liquid/solid).")
-    ap.add_argument("--models", default="dimenet_pretrained_dimenet_e128_h256_s32_b6_10_folds,mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds")
+    ap.add_argument(
+        "--models",
+        default="painn_painn_e128_h256_s32_i6_10_folds_fix20260403,mpnn_mpnn_e128_h256_s32_m4_10_folds",
+    )
     ap.add_argument("--descriptor_table", required=True, help="CSV with descriptor values (must include ID col).")
     ap.add_argument("--descriptor_id_col", default="ID", help="ID column name in descriptor table.")
     ap.add_argument("--descriptor_percent", type=float, default=20.0, help="Percentile for top/bottom splits.")

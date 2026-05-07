@@ -253,9 +253,12 @@ def build_suffix(
 def savefig(fig: plt.Figure, plots_dir: str, stem: str):
     os.makedirs(plots_dir, exist_ok=True)
     pdf = os.path.join(plots_dir, f"{stem}.pdf")
+    png = os.path.join(plots_dir, f"{stem}.png")
     fig.savefig(pdf, dpi=300, bbox_inches='tight')
+    fig.savefig(png, dpi=300, bbox_inches='tight')
     plt.close(fig)
     print(f"Saved: {pdf}")
+    print(f"Saved: {png}")
 
 
 def _label_for_metric(metric: str) -> tuple[str, str, str, str]:

@@ -23,11 +23,11 @@ CALC_DIR="${CALC_DIR:-${REPO_ROOT}/calc_data}"
 MOL_SOURCE="${MOL_SOURCE:-${ARTIFACTS_DIR}/mol}"
 METADATA_SRC="${METADATA_SRC:-${ARTIFACTS_DIR}/metadata.csv}"
 
-ZENODO_RECORD="${ZENODO_RECORD:-18471841}"
+ZENODO_RECORD="${ZENODO_RECORD:-20069940}"
 ZENODO_BASE_URL="${ZENODO_BASE_URL:-https://zenodo.org/records/${ZENODO_RECORD}/files}"
 PRED_ZIP_URL="${PRED_ZIP_URL:-${ZENODO_BASE_URL}/pasgen_upload.zip?download=1}"
 CALC_TAR_URL="${CALC_TAR_URL:-${ZENODO_BASE_URL}/xtb_dft_calcs.tar.gz?download=1}"
-PRED_ZIP_MD5="${PRED_ZIP_MD5:-2c8565af6cbca2c2a6d9d1f937792f98}"
+PRED_ZIP_MD5="${PRED_ZIP_MD5:-3288ae77010b4a0068e6ffeaa59f61e7}"
 CALC_TAR_MD5="${CALC_TAR_MD5:-de2d38cf266827c329a57412c5c1fbf2}"
 SKIP_ARTIFACT_DOWNLOAD="${SKIP_ARTIFACT_DOWNLOAD:-0}"
 SKIP_DOWNLOAD_VERIFY="${SKIP_DOWNLOAD_VERIFY:-0}"
@@ -124,6 +124,40 @@ verify_md5() {
   else
     echo "[warn] md5sum/md5 not available; skipping checksum verification for ${file}."
   fi
+}
+
+create_archive_model_aliases() {
+  local model_root="${REPO_ROOT}/save/real/500_3500/mse_pearson"
+  [[ -d "${model_root}" ]] || return 0
+
+  local entries=(
+    "mpnn_mpnn_e128_h256_s32_m4:mpnn"
+    "mpnn_mpnn_e128_h256_s32_m4_10_folds:mpnn_10_folds"
+    "painn_painn_e128_h256_s32_i6_fix20260403:painn"
+    "painn_painn_e128_h256_s32_i6_10_folds_fix20260403:painn_10_folds"
+    "consensus_painn_mpnn:ensemble"
+    "consensus_painn_mpnn_10_folds:ensemble_10_folds"
+    "chemprop_ir_published_experimental_recipe_single_model_mpnn_pretrained_fixed_split_gpu_full_prepmask_only:chemprop_ir"
+    "chemprop_ir_published_experimental_recipe_single_model_mpnn_pretrained_split_10_folds_gpu_full_prepmask_only:chemprop_ir_10_folds"
+    "original_pasgen_original_recipe_mpnn_pretrained_fixed_split_gpu_full:original_pasgen"
+    "original_pasgen_original_recipe_mpnn_pretrained_split_10_folds_gpu_full:original_pasgen_10_folds"
+  )
+
+  local entry internal public target
+  for entry in "${entries[@]}"; do
+    IFS=":" read -r internal public <<< "${entry}"
+    [[ -d "${model_root}/${public}" ]] || continue
+    target="${model_root}/${internal}"
+    if [[ -e "${target}" || -L "${target}" ]]; then
+      if [[ "$(realpath -m "${target}")" != "$(realpath -m "${model_root}/${public}")" ]]; then
+        echo "[error] Existing model path conflicts with archive alias: ${target}" >&2
+        exit 1
+      fi
+      continue
+    fi
+    echo "[info] Creating archive model alias: ${internal} -> ${public}"
+    ln -s "${public}" "${target}"
+  done
 }
 
 if [[ "${ARTIFACT_MODE}" == "1" ]]; then
@@ -259,6 +293,7 @@ PY
         --pred-root "save/real/500_3500/mse_pearson" \
         --refined-dir "data/ir/nist/refined"
     fi
+    create_archive_model_aliases
   else
     echo "[error] Prediction root not found under save/real/500_3500/mse_pearson" >&2
     exit 1
@@ -353,23 +388,19 @@ if [[ "${SKIP_CALC_MODELS}" != "1" ]]; then
   fi
 fi
 
-export REF_MODEL_FOR_MASKS="${REF_MODEL_FOR_MASKS:-dimenet_pretrained_dimenet_e128_h256_s32_b6}"
+export REF_MODEL_FOR_MASKS="${REF_MODEL_FOR_MASKS:-painn_painn_e128_h256_s32_i6_fix20260403}"
 
 MODELS_ALL=(
-  consensus_dimenet_mpnn
-  consensus_dimenet_mpnn_10_folds
-  consensus_dimenet_mpnn_mmff
-  consensus_dimenet_mmff_mpnn_10_folds
-  dimenet_pretrained_dimenet_e128_h256_s32_b6
-  dimenet_pretrained_dimenet_e128_h256_s32_b6_10_folds
-  dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff
-  dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds
-  mpnn_pretrained_mpnn_e128_h256_s32_m4
-  mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds
-  dimenet_dimenet_e128_h256_s32_b6
-  dimenet_dimenet_e128_h256_s32_b6_10_folds
+  consensus_painn_mpnn
+  consensus_painn_mpnn_10_folds
   mpnn_mpnn_e128_h256_s32_m4
   mpnn_mpnn_e128_h256_s32_m4_10_folds
+  painn_painn_e128_h256_s32_i6_fix20260403
+  painn_painn_e128_h256_s32_i6_10_folds_fix20260403
+  chemprop_ir_published_experimental_recipe_single_model_mpnn_pretrained_fixed_split_gpu_full_prepmask_only
+  chemprop_ir_published_experimental_recipe_single_model_mpnn_pretrained_split_10_folds_gpu_full_prepmask_only
+  original_pasgen_original_recipe_mpnn_pretrained_fixed_split_gpu_full
+  original_pasgen_original_recipe_mpnn_pretrained_split_10_folds_gpu_full
 )
 
 if [[ "${SKIP_CALC_MODELS}" != "1" ]]; then
@@ -468,13 +499,11 @@ else
 fi
 
 CONSENSUS_FIXED=(
-  "consensus_dimenet_mpnn:dimenet_pretrained_dimenet_e128_h256_s32_b6:mpnn_pretrained_mpnn_e128_h256_s32_m4"
-  "consensus_dimenet_mpnn_mmff:dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff:mpnn_pretrained_mpnn_e128_h256_s32_m4"
+  "consensus_painn_mpnn:painn_painn_e128_h256_s32_i6_fix20260403:mpnn_mpnn_e128_h256_s32_m4"
 )
 
 CONSENSUS_CV=(
-  "consensus_dimenet_mpnn_10_folds:dimenet_pretrained_dimenet_e128_h256_s32_b6_10_folds:mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds"
-  "consensus_dimenet_mmff_mpnn_10_folds:dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds:mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds"
+  "consensus_painn_mpnn_10_folds:painn_painn_e128_h256_s32_i6_10_folds_fix20260403:mpnn_mpnn_e128_h256_s32_m4_10_folds"
 )
 
 if [[ "${SKIP_PREDICTIONS}" != "1" ]]; then
@@ -519,32 +548,33 @@ if [[ "${SKIP_ANALYSIS}" != "1" ]]; then
   python -m pasgen.analysis.run_analysis plots-fast -- \
     "${COMMON_ARGS[@]}" \
     --models "$(IFS=,; echo "${MODELS_FIXED[*]}")" \
-    --out_dir analysis/pipeline/fixed_test_data
+    --out_dir analysis/pipeline/fixed_test_data_painn_manuscript
 
   python -m pasgen.analysis.run_analysis plots-fast -- \
     "${COMMON_ARGS[@]}" \
     --models "$(IFS=,; echo "${MODELS_CV[*]}")" \
-    --out_dir analysis/pipeline/data
+    --out_dir analysis/pipeline/data_painn_manuscript
 
-  rsync -a analysis/pipeline/data/ analysis/data/
+  rsync -a analysis/pipeline/data_painn_manuscript/ analysis/data/
 fi
 
 if [[ "${SKIP_STATS}" != "1" ]]; then
   python -m pasgen.analysis.run_analysis stats -- \
-    --crossval-results analysis/pipeline/data \
-    --fixed-results analysis/pipeline/fixed_test_data
+    --crossval-results analysis/pipeline/data_painn_manuscript \
+    --fixed-results analysis/pipeline/fixed_test_data_painn_manuscript \
+    --output-root analysis/pipeline/results/stats_painn_manuscript
 fi
 
 python -m pasgen.analysis.run_analysis plots-suite configs/plots_suite_example.json
 
 python -m pasgen.analysis.pipeline.make_stratified_composite \
-  --results_dir analysis/pipeline/data \
+  --results_dir analysis/pipeline/data_painn_manuscript \
   --descriptors frac_sp3,frac_heavy_atoms_in_aliphatic_ring,balabanJ,hbd \
   --metric masked_cosine \
   --window 500_3500 \
   --pred_range 500_3500 \
   --descriptor_table analysis/top_bottom_mols/descriptor_table.csv \
-  --models dimenet_pretrained_dimenet_e128_h256_s32_b6_10_folds,mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds \
+  --models painn_painn_e128_h256_s32_i6_10_folds_fix20260403,mpnn_mpnn_e128_h256_s32_m4_10_folds \
   --bootstrap_iters 5000 \
   --bootstrap_ci 95 \
   --bootstrap_seed 0 \

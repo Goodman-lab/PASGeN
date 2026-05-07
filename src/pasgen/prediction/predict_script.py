@@ -35,6 +35,7 @@ REPO_ROOT = repo_root()
 from pasgen.method.mol_encoder import (
     MPNNStateEncoder,
     DimeNetPlusPlusEncoder,
+    PaiNNEncoder,
     MPNN,
 )
 
@@ -290,8 +291,20 @@ def _load_model(
             cutoff=5.0,
             dim_state=dim_state_emb,
         )
+    elif encoder == 'painn':
+        mol_encoder = PaiNNEncoder(
+            hidden_channels=painn_hidden,
+            out_emb_channels=dim_emb,
+            num_interactions=painn_interactions,
+            num_rbf=painn_num_rbf,
+            cutoff=painn_cutoff,
+            max_num_neighbors=painn_max_neighbors,
+            dim_state=dim_state_emb,
+        )
     else:
-        raise ValueError(f"Invalid encoder: {encoder}. Supported: mpnn, dimenet, dimenet_all_confs.")
+        raise ValueError(
+            f"Invalid encoder: {encoder}. Supported: mpnn, dimenet, dimenet_all_confs, painn."
+        )
 
     model = PASGeN(
         mol_encoder,
@@ -909,7 +922,7 @@ def _cli() -> None:
         help="Optional label for artefact filenames (defaults to a SMILES-derived slug)."
     )
     parser.add_argument(
-        "--encoder", choices=["mpnn", "dimenet", "dimenet_all_confs"], default="mpnn", help="Encoder to use",
+        "--encoder", choices=["mpnn", "dimenet", "dimenet_all_confs", "painn"], default="mpnn", help="Encoder to use",
     )
     parser.add_argument(
         "--geom_dir",

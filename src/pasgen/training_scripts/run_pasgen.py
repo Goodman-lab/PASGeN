@@ -3,6 +3,7 @@ from __future__ import annotations
 import dotenv
 import os
 import sys
+import copy
 from pathlib import Path
 
 dotenv.load_dotenv()
@@ -53,6 +54,36 @@ def _configure_state_encoder(model, phase_agnostic: bool) -> None:
             model._phase_agnostic_logged = True
     else:
         model.state_encoder.weight.requires_grad_(True)
+
+
+def _clone_state_dict(state_dict):
+    cloned = {}
+    for key, value in state_dict.items():
+        if torch.is_tensor(value):
+            cloned[key] = value.detach().cpu().clone()
+        else:
+            cloned[key] = copy.deepcopy(value)
+    return cloned
+
+
+def _assert_finite_state_dict(state_dict, *, label: str) -> None:
+    bad_keys = []
+    total_bad = 0
+    for key, value in state_dict.items():
+        if not torch.is_tensor(value):
+            continue
+        bad = (~torch.isfinite(value)).sum().item()
+        if bad:
+            bad_keys.append(key)
+            total_bad += int(bad)
+    if bad_keys:
+        preview = ", ".join(bad_keys[:5])
+        if len(bad_keys) > 5:
+            preview += ", ..."
+        raise FloatingPointError(
+            f"{label} contains non-finite values ({total_bad} total) across "
+            f"{len(bad_keys)} tensors: {preview}"
+        )
 
 
 def _load_fixed_test_ids(path: str) -> set[int]:
@@ -205,6 +236,26 @@ def train_fold(
     print(f"Training set: {len(dataset_train)} samples")
     print(f"Validation set: {len(dataset_val)} samples")
     print(f"Test set: {len(dataset_test)} samples")
+
+    num_workers_train = int(args.num_workers_train)
+    num_workers_eval = int(args.num_workers_eval)
+    if num_workers_train < 0:
+        raise ValueError(f"--num-workers-train must be >= 0, got {num_workers_train}")
+    if num_workers_eval < 0:
+        raise ValueError(f"--num-workers-eval must be >= 0, got {num_workers_eval}")
+
+    def _loader_kwargs(num_workers: int, prefetch_factor: int) -> dict:
+        kwargs = {
+            'num_workers': num_workers,
+            'pin_memory': False,
+            'persistent_workers': False,
+        }
+        if num_workers > 0:
+            kwargs['prefetch_factor'] = prefetch_factor
+        return kwargs
+
+    train_loader_kwargs = _loader_kwargs(num_workers_train, prefetch_factor=4)
+    eval_loader_kwargs = _loader_kwargs(num_workers_eval, prefetch_factor=2)
     
     # Optional GT-kNN batching to include impostors per batch
     if args.use_gt_knn_batches:
@@ -283,34 +334,22 @@ def train_fold(
         loader_train = DataLoader(dataset_train,
                                   batch_sampler=sampler,
                                   collate_fn=collate,
-                                  num_workers=4,
-                                  pin_memory=False,
-                                  persistent_workers=False,
-                                  prefetch_factor=4)
+                                  **train_loader_kwargs)
     else:
         loader_train = DataLoader(dataset_train,
                                   batch_size=batch_size,
                                   shuffle=True,
                                   collate_fn=collate,
-                                  num_workers=4,
-                                  pin_memory=False,
-                                  persistent_workers=False,
-                                  prefetch_factor=4)
+                                  **train_loader_kwargs)
     loader_val = DataLoader(dataset_val, 
                         batch_size=batch_size, 
                         collate_fn=collate,
-                        num_workers=2,
-                        pin_memory=False,
-                        persistent_workers=False,
-                        prefetch_factor=2
+                        **eval_loader_kwargs
                     )
     loader_test = DataLoader(dataset_test, 
                         batch_size=batch_size, 
                         collate_fn=collate,
-                        num_workers=2,
-                        pin_memory=False,
-                        persistent_workers=False,
-                        prefetch_factor=2
+                        **eval_loader_kwargs
                     )
 
     mol_encoder = load_encoder(
@@ -405,6 +444,9 @@ def train_fold(
             start_epoch, best_loss, counter, best_model_state = load_checkpoint(
                 latest_checkpoint, model, optimizer, device)
             _configure_state_encoder(model, args.phase_agnostic)
+            _assert_finite_state_dict(model.state_dict(), label="Loaded model state from checkpoint")
+            if best_model_state is not None:
+                _assert_finite_state_dict(best_model_state, label="Loaded best_model_state from checkpoint")
             print(f"Resuming from epoch {start_epoch+1} with best validation loss: {best_loss:.4f}")
         else:
             print("No checkpoint found, starting from scratch.")
@@ -425,6 +467,7 @@ def train_fold(
         model.train()
         t_epoch0 = time.perf_counter()
         loss_train = model.fit(loader_train, optimizer, scheduler, lambda_consistency=lambda_consistency, profile=profile, use_amp=amp)
+        _assert_finite_state_dict(model.state_dict(), label=f"Model state after epoch {epoch + 1}")
 
         current_lrs = [g['lr'] for g in optimizer.param_groups]
         writer.add_text("LRs", str(current_lrs), epoch)
@@ -491,7 +534,8 @@ def train_fold(
         if avg_val_loss < best_loss - min_delta:
             best_loss = avg_val_loss
             counter = 0
-            best_model_state = model.state_dict().copy()
+            best_model_state = _clone_state_dict(model.state_dict())
+            _assert_finite_state_dict(best_model_state, label=f"Best model state at epoch {epoch + 1}")
             print(f"New best validation loss: {best_loss:.4f}")
         else:
             counter += 1
@@ -534,6 +578,7 @@ def train_fold(
     
     # Load best model for evaluation
     if best_model_state is not None:
+        _assert_finite_state_dict(best_model_state, label="Final best model state before save")
         model.load_state_dict(best_model_state)
         _configure_state_encoder(model, args.phase_agnostic)
         best_model_path = os.path.join(save_dir, f'model_{model_name}_{k+1}_best.pt')
@@ -603,7 +648,7 @@ if __name__ == "__main__":
     parser.add_argument('--num-folds', type=int, default=5, help='Number of folds')
     parser.add_argument('--resume', action='store_true', help='Resume training from the latest checkpoint')
     parser.add_argument('--save-dir', type=str, default='save', help='Directory where model checkpoints and output will be saved')
-    parser.add_argument('--encoder', choices=['mpnn', 'dimenet'], default='mpnn', help='Encoder to use')
+    parser.add_argument('--encoder', choices=['mpnn', 'dimenet', 'painn'], default='mpnn', help='Encoder to use')
     parser.add_argument('--geom-dir', type=str, help='Directory where geometry files are stored')
     parser.add_argument('--geometry-tag', type=str, default='xtb', help='Select processed geometry variant (e.g. xtb, mmff)')
     parser.add_argument('--metadata', type=str, help='Path to metadata file')
@@ -627,6 +672,8 @@ if __name__ == "__main__":
     parser.add_argument('--use-gt-knn-batches', action='store_true', help='Construct training batches from GT nearest neighbors')
     parser.add_argument('--gt-knn-k', type=int, default=10, help='Number of GT neighbors to include when building batches')
     parser.add_argument('--batch-size', type=int, default=32, help='Batch size')
+    parser.add_argument('--num-workers-train', type=int, default=4, help='DataLoader workers for training batches')
+    parser.add_argument('--num-workers-eval', type=int, default=2, help='DataLoader workers for validation/test batches')
     parser.add_argument('--dim-emb', type=int, default=128, help='Dimensionality of embedding')
     parser.add_argument('--dim-state-emb', type=int, default=16, help='Dimensionality of state embedding')
     parser.add_argument('--mpnn-hidden', type=int, default=128, help='Hidden dimensionality for the MPNN encoder')
@@ -644,8 +691,12 @@ if __name__ == "__main__":
     parser.add_argument('--profile', action='store_true', help='Enable per-epoch timing and I/O profiling')
     parser.add_argument('--lambda-consistency', type=float, default=0.1, help='Weight for consistency loss between two augmented predictions')
     parser.add_argument('--amp', action='store_true', help='Enable automatic mixed precision (AMP) for training/validation')
-    parser.add_argument('--tf32', action='store_true', default=True, help='Enable TF32 on Ampere GPUs for matmul/cudnn')
-    parser.add_argument('--cudnn-benchmark', action='store_true', default=True, help='Enable cuDNN benchmark for faster kernels')
+    parser.add_argument('--tf32', dest='tf32', action='store_true', help='Enable TF32 on Ampere GPUs for matmul/cudnn')
+    parser.add_argument('--no-tf32', dest='tf32', action='store_false', help='Disable TF32 on Ampere GPUs for matmul/cudnn')
+    parser.set_defaults(tf32=True)
+    parser.add_argument('--cudnn-benchmark', dest='cudnn_benchmark', action='store_true', help='Enable cuDNN benchmark for faster kernels')
+    parser.add_argument('--no-cudnn-benchmark', dest='cudnn_benchmark', action='store_false', help='Disable cuDNN benchmark for deterministic kernel selection')
+    parser.set_defaults(cudnn_benchmark=True)
     parser.add_argument('--patience', type=int, default=40, help='Early stopping patience')
     parser.add_argument('--min-delta', type=float, default=0.0001, help='Early stopping min delta')
     parser.add_argument('--finetune-from-checkpoint', type=str, default=None, help='Finetune from checkpoint')
@@ -679,8 +730,13 @@ if __name__ == "__main__":
                     torch.set_float32_matmul_precision('high')
                 except Exception:
                     pass
+            else:
+                torch.backends.cuda.matmul.allow_tf32 = False
+                torch.backends.cudnn.allow_tf32 = False
             if args.cudnn_benchmark:
                 torch.backends.cudnn.benchmark = True
+            else:
+                torch.backends.cudnn.benchmark = False
         print(f"AMP: {args.amp}, TF32: {getattr(torch.backends.cuda.matmul, 'allow_tf32', None)}, cuDNN benchmark: {torch.backends.cudnn.benchmark}")
 
         # Create directories
@@ -696,6 +752,8 @@ if __name__ == "__main__":
             print('Fixed test IDs supplied; overriding number of folds to 1.')
             num_folds = 1
         batch_size = args.batch_size
+        num_workers_train = args.num_workers_train
+        num_workers_eval = args.num_workers_eval
         dim_emb = args.dim_emb
         dim_state_emb = args.dim_state_emb
         mpnn_hidden = args.mpnn_hidden
@@ -733,6 +791,8 @@ if __name__ == "__main__":
         if num_folds != requested_folds:
             print(f'Effective number of folds after overrides: {num_folds}')
         print(f'Batch size: {batch_size}')
+        print(f'Train DataLoader workers: {num_workers_train}')
+        print(f'Eval DataLoader workers: {num_workers_eval}')
         print(f'Dimensionality of embedding: {dim_emb}')
         print(f'Dimensionality of state embedding: {dim_state_emb}')
         print(f'MPNN hidden size: {mpnn_hidden}')
@@ -950,14 +1010,20 @@ if __name__ == "__main__":
         # Helper to regenerate spectra for a completed fold
         def _regenerate_fold_spectra(k, *, log_timing: bool = False):
             dataset_train, dataset_val, dataset_test = splits[k]
+            regen_eval_loader_kwargs = {
+                'num_workers': int(num_workers_eval),
+                'pin_memory': False,
+                'persistent_workers': False,
+            }
+            if regen_eval_loader_kwargs['num_workers'] < 0:
+                raise ValueError(f"--num-workers-eval must be >= 0, got {regen_eval_loader_kwargs['num_workers']}")
+            if regen_eval_loader_kwargs['num_workers'] > 0:
+                regen_eval_loader_kwargs['prefetch_factor'] = 2
             # Build DataLoader for test
             loader_test = DataLoader(dataset_test,
                                      batch_size=batch_size,
                                      collate_fn=collate,
-                                     num_workers=2,
-                                     pin_memory=False,
-                                     persistent_workers=False,
-                                     prefetch_factor=2)
+                                     **regen_eval_loader_kwargs)
             device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
             mol_encoder = load_encoder(
                 encoder,

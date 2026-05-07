@@ -9,89 +9,140 @@ from typing import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from pasgen.analysis.pipeline.stats_pipeline import (
+    ModelSpec,
+    TrueRanksFilter,
+    compute_mean_self_metrics,
+    compute_top1_by_fold,
+    compute_top1_summary,
+    load_true_ranks,
+)
 from pasgen.paths import repo_root
 
 
 TOP1_TABLE_ORDER = [
     "MPNN",
-    "DimeNet",
-    "Consensus",
-    "DimeNet (xTB)",
-    "Consensus (xTB)",
+    "PaiNN",
+    "Chemprop-IR",
     "DFT (B3LYP/6-31G(d))",
     "GFN2-xTB",
 ]
 
 TOP1_XTB_ORDER = [
     "MPNN",
-    "DimeNet (xTB)",
-    "Consensus (xTB)",
+    "PaiNN",
+    "Chemprop-IR",
     "DFT (B3LYP/6-31G(d))",
     "GFN2-xTB",
 ]
 
 MCNEMAR_ORDER = [
-    ("MPNN", "DimeNet"),
-    ("MPNN", "Consensus"),
-    ("DimeNet", "Consensus"),
+    ("MPNN", "PaiNN"),
+    ("MPNN", "Chemprop-IR"),
+    ("PaiNN", "Chemprop-IR"),
 ]
 
 MCNEMAR_XTB_ORDER = [
-    ("MPNN", "DimeNet (xTB)"),
-    ("MPNN", "Consensus (xTB)"),
-    ("DimeNet (xTB)", "Consensus (xTB)"),
+    ("MPNN", "PaiNN"),
+    ("MPNN", "Chemprop-IR"),
+    ("PaiNN", "Chemprop-IR"),
 ]
 
 DISPLAY_LABEL_OVERRIDES = {
     "MPNN": "MPNN",
-    "DimeNet": "DimeNet",
-    "DimeNet (xTB)": "DimeNet (xTB)",
-    "Consensus": "Consensus",
+    "PaiNN": "PaiNN",
+    "Consensus": "PaiNN+MPNN ensemble",
+    "Chemprop-IR": "Chemprop-IR",
+    "Original PASGeN": "Original PASGeN",
+    "Contrastive learning baseline": "Contrastive learning baseline\\cite{kanakalaSpectraStructureContrastive}",
 }
 
 USE_CROSS_FOR = {
     "MPNN",
-    "DimeNet",
-    "Consensus",
-    "DimeNet (xTB)",
-    "Consensus (xTB)",
+    "PaiNN",
+    "Chemprop-IR",
 }
 
 CROSSVAL_FOLD_ORDER = [
     "MPNN",
-    "DimeNet",
-    "Consensus",
-    "DimeNet (xTB)",
-    "Consensus (xTB)",
+    "PaiNN",
+    "Chemprop-IR",
 ]
 
 FIXED_PERFORMANCE_ORDER = [
     "MPNN",
-    "DimeNet",
-    "Consensus",
+    "Original PASGeN",
+    "PaiNN",
+    "Chemprop-IR",
 ]
 
 FOLD_LABEL_OVERRIDES = {
     "MPNN": "MPNN",
-    "DimeNet": "DimeNet",
-    "Consensus": "Consensus",
-    "DimeNet (xTB)": "DimeNet (xTB)",
-    "Consensus (xTB)": "Consensus (xTB)",
+    "PaiNN": "PaiNN",
+    "Chemprop-IR": "Chemprop-IR",
 }
 
 MACRO_LABEL_OVERRIDES = {
     "MPNN": "MPNN",
-    "DimeNet": "DimeNet",
+    "PaiNN": "PaiNN",
     "Consensus": "Consensus",
-    "DimeNet (xTB)": "DimeNetXTB",
-    "Consensus (xTB)": "ConsensusXTB",
+    "Chemprop-IR": "ChempropIR",
+    "Original PASGeN": "OriginalPASGeN",
     "DFT (B3LYP/6-31G(d))": "DFT",
     "GFN2-xTB": "XTB",
+}
+
+MAIN_PERFORMANCE_ORDER = [
+    "MPNN",
+    "Original PASGeN",
+    "PaiNN",
+    "Consensus",
+    "Chemprop-IR",
+    "Contrastive learning baseline",
+]
+
+MAIN_PERFORMANCE_MISSING_CV_ALLOWED = {
+    "Contrastive learning baseline",
 }
 
 PASGEN_ROOT = Path(repo_root()).resolve()
 PLS_SUMMARY_PATH = PASGEN_ROOT / "analysis" / "pipeline" / "plots" / "pls_bootstrap_summary.csv"
 AGGREGATE_RESULTS_DIR = PASGEN_ROOT / "analysis" / "data"
+CONSENSUS_CROSSVAL_SUMMARY_PATH = (
+    PASGEN_ROOT / "analysis" / "pipeline" / "data_painn_consensus_tmp" / "summary_accuracy.csv"
+)
+CONSENSUS_CROSSVAL_RAW_MEAN_PATH = (
+    PASGEN_ROOT / "analysis" / "pipeline" / "data_painn_consensus_tmp" / "raw_mean_metrics.csv"
+)
+CONSENSUS_FIXED_SUMMARY_PATH = (
+    PASGEN_ROOT / "analysis" / "pipeline" / "fixed_test_data_painn_consensus_tmp" / "summary_accuracy.csv"
+)
+CONSENSUS_FIXED_RAW_MEAN_PATH = (
+    PASGEN_ROOT / "analysis" / "pipeline" / "fixed_test_data_painn_consensus_tmp" / "raw_mean_metrics.csv"
+)
+CONSENSUS_FIXED_TRUE_RANKS_PATH = (
+    PASGEN_ROOT / "analysis" / "pipeline" / "fixed_test_data_painn_consensus_tmp" / "true_ranks.csv"
+)
+KANAKALA_FIXED_SUMMARY_PATH = (
+    PASGEN_ROOT
+    / "hpc_runs"
+    / "20260326_130203_kanakala_clip_fixed"
+    / "results"
+    / "seed_0_local"
+    / "kanakala_clip_fixed_seed0_summary_accuracy.csv"
+)
+CONSENSUS_CROSSVAL_MODEL_KEY = "consensus_painn_mpnn_10_folds"
+CONSENSUS_FIXED_MODEL_KEY = "consensus_painn_mpnn"
+KANAKALA_FIXED_MODEL_KEY = "kanakala_clip_fixed_seed0"
+ORIGINAL_PASGEN_LABEL = "Original PASGeN"
+ORIGINAL_PASGEN_CROSSVAL_MODEL_KEY = "original_pasgen_original_recipe_mpnn_pretrained_split_10_folds_gpu_full"
+ORIGINAL_PASGEN_FIXED_MODEL_KEY = "original_pasgen_original_recipe_mpnn_pretrained_fixed_split_gpu_full"
+ORIGINAL_PASGEN_CROSSVAL_RESULTS_DIR = (
+    PASGEN_ROOT / "analysis" / "pipeline" / "data_painn_manuscript"
+)
+ORIGINAL_PASGEN_FIXED_RESULTS_DIR = (
+    PASGEN_ROOT / "analysis" / "pipeline" / "fixed_test_data_painn_manuscript"
+)
 DESCRIPTOR_FEATURE_MAP = {
     "frac_heavy_atoms_in_aliphatic_ring": "FracAliphRing",
     "frac_heavy_atoms_in_ring": "FracRing",
@@ -109,13 +160,13 @@ PRETRAINING_MODEL_PAIRS = {
             "setup": "exp-only",
         },
     },
-    "DimeNet": {
+    "PaiNN": {
         "pretrained": {
-            "model": "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds",
+            "model": "painn_pretrained_painn_e128_h256_s32_i6_10_folds_fix20260403",
             "setup": "pretrain-ft",
         },
         "scratch": {
-            "model": "dimenet_dimenet_e128_h256_s32_b6_10_folds",
+            "model": "painn_painn_e128_h256_s32_i6_10_folds_fix20260403",
             "setup": "exp-only",
         },
     },
@@ -147,6 +198,8 @@ METRIC_ALIASES = {
     "cauchy": "masked_cauchy",
     "masked_cauchy": "masked_cauchy",
 }
+
+MCNEMAR_P_DISPLAY_THRESHOLD = 1e-3
 
 
 def normalize_metric_name(name: str) -> str:
@@ -429,6 +482,317 @@ def compute_crossval_mean_cosine(
     stats = pd.DataFrame.from_records(records).set_index("Model")
     stats = stats.reindex(order)
     return stats
+
+
+def _require_columns(df: pd.DataFrame, columns: Sequence[str], *, path: Path) -> None:
+    missing = [col for col in columns if col not in df.columns]
+    if missing:
+        raise KeyError(f"Missing required columns in {path}: {', '.join(missing)}")
+
+
+def _filter_metric_scope(
+    df: pd.DataFrame,
+    *,
+    model_key: str,
+    metric: str,
+    pred_range: str = "500_3500",
+    wavenumber_range: str = "500_3500",
+    window: str = "500-3500",
+) -> pd.DataFrame:
+    subset = df[
+        (df["model"] == model_key)
+        & (df["metric"] == metric)
+        & (df["pred_range"] == pred_range)
+        & (df["wavenumber_range"] == wavenumber_range)
+        & (df["window"] == window)
+    ].copy()
+    if "phase" in subset.columns:
+        subset = subset[subset["phase"].isna()]
+    return subset
+
+
+def _mean_sd_from_fold_series(series: pd.Series) -> tuple[float, float]:
+    values = series.astype(float).to_numpy()
+    if values.size == 0:
+        raise ValueError("Expected at least one fold value, found none.")
+    mean = float(np.mean(values))
+    sd = float(np.std(values, ddof=1)) if values.size > 1 else 0.0
+    return mean, sd
+
+
+def _load_fold_accuracy_stats(
+    path: Path,
+    *,
+    model_key: str,
+    metric: str,
+) -> tuple[float, float]:
+    df = pd.read_csv(path)
+    _require_columns(
+        df,
+        ["model", "metric", "pred_range", "wavenumber_range", "window", "fold", "accuracy"],
+        path=path,
+    )
+    scoped = _filter_metric_scope(df, model_key=model_key, metric=metric)
+    scoped = scoped[scoped["fold"].notna()].copy()
+    if scoped.empty:
+        raise ValueError(f"No fold-level accuracy rows found in {path} for model '{model_key}'.")
+    scoped["fold"] = scoped["fold"].astype(int)
+    fold_values = scoped.groupby("fold")["accuracy"].mean().sort_index()
+    return _mean_sd_from_fold_series(fold_values)
+
+
+def _load_fixed_accuracy(
+    path: Path,
+    *,
+    model_key: str,
+    metric: str,
+) -> float:
+    df = pd.read_csv(path)
+    _require_columns(
+        df,
+        ["model", "metric", "pred_range", "wavenumber_range", "window", "fold", "accuracy"],
+        path=path,
+    )
+    scoped = _filter_metric_scope(df, model_key=model_key, metric=metric)
+    scoped = scoped[scoped["fold"].isna()].copy()
+    if scoped.empty:
+        raise ValueError(f"No fixed-test accuracy row found in {path} for model '{model_key}'.")
+    if len(scoped) != 1:
+        raise ValueError(
+            f"Expected exactly one fixed-test accuracy row in {path} for model '{model_key}', found {len(scoped)}."
+        )
+    return float(scoped.iloc[0]["accuracy"])
+
+
+def _load_fold_mean_metric_stats(
+    path: Path,
+    *,
+    model_key: str,
+    metric: str,
+) -> tuple[float, float]:
+    df = pd.read_csv(path)
+    _require_columns(
+        df,
+        ["model", "metric", "pred_range", "wavenumber_range", "window", "fold", "mean_metric"],
+        path=path,
+    )
+    scoped = _filter_metric_scope(df, model_key=model_key, metric=metric)
+    scoped = scoped[scoped["fold"].notna()].copy()
+    if scoped.empty:
+        raise ValueError(f"No fold-level mean-metric rows found in {path} for model '{model_key}'.")
+    scoped["fold"] = scoped["fold"].astype(int)
+    fold_values = scoped.groupby("fold")["mean_metric"].mean().sort_index()
+    return _mean_sd_from_fold_series(fold_values)
+
+
+def _load_fixed_mean_metric(
+    path: Path,
+    *,
+    model_key: str,
+    metric: str,
+) -> float:
+    df = pd.read_csv(path)
+    _require_columns(
+        df,
+        ["model", "metric", "pred_range", "wavenumber_range", "window", "fold", "mean_metric"],
+        path=path,
+    )
+    scoped = _filter_metric_scope(df, model_key=model_key, metric=metric)
+    scoped = scoped[scoped["fold"].isna()].copy()
+    if scoped.empty:
+        raise ValueError(f"No fixed-test mean-metric row found in {path} for model '{model_key}'.")
+    if len(scoped) != 1:
+        raise ValueError(
+            f"Expected exactly one fixed-test mean-metric row in {path} for model '{model_key}', found {len(scoped)}."
+        )
+    return float(scoped.iloc[0]["mean_metric"])
+
+
+def _load_true_rank_summary(
+    path: Path,
+    *,
+    model_key: str,
+    metric: str,
+    pred_range: str = "500_3500",
+    wavenumber_range: str = "500_3500",
+    window: str = "500-3500",
+) -> dict[str, float]:
+    df = pd.read_csv(path)
+    _require_columns(
+        df,
+        ["model", "metric", "pred_range", "wavenumber_range", "window", "true_rank"],
+        path=path,
+    )
+    scoped = df[
+        (df["model"] == model_key)
+        & (df["metric"] == metric)
+        & (df["pred_range"] == pred_range)
+        & (df["wavenumber_range"] == wavenumber_range)
+        & (df["window"] == window)
+    ].copy()
+    if scoped.empty:
+        raise ValueError(f"No true-rank rows found in {path} for model '{model_key}'.")
+    ranks = scoped["true_rank"].astype(float)
+    total = int(len(ranks))
+    correct = int((ranks <= 1.0).sum())
+    mean_rank = float(ranks.mean())
+    return {
+        "correct_at_1": float(correct),
+        "total": float(total),
+        "mean_rank": mean_rank,
+    }
+
+
+def load_consensus_stats_for_main_table() -> dict[str, float]:
+    cross_top1_mean, cross_top1_sd = _load_fold_accuracy_stats(
+        CONSENSUS_CROSSVAL_SUMMARY_PATH,
+        model_key=CONSENSUS_CROSSVAL_MODEL_KEY,
+        metric="masked_cosine",
+    )
+    cross_cos_mean, cross_cos_sd = _load_fold_mean_metric_stats(
+        CONSENSUS_CROSSVAL_RAW_MEAN_PATH,
+        model_key=CONSENSUS_CROSSVAL_MODEL_KEY,
+        metric="masked_cosine",
+    )
+    fixed_top1 = _load_fixed_accuracy(
+        CONSENSUS_FIXED_SUMMARY_PATH,
+        model_key=CONSENSUS_FIXED_MODEL_KEY,
+        metric="masked_cosine",
+    )
+    fixed_cos = _load_fixed_mean_metric(
+        CONSENSUS_FIXED_RAW_MEAN_PATH,
+        model_key=CONSENSUS_FIXED_MODEL_KEY,
+        metric="masked_cosine",
+    )
+    fixed_rank_summary = _load_true_rank_summary(
+        CONSENSUS_FIXED_TRUE_RANKS_PATH,
+        model_key=CONSENSUS_FIXED_MODEL_KEY,
+        metric="masked_cosine",
+    )
+    fixed_total = int(fixed_rank_summary["total"])
+    fixed_correct = int(fixed_rank_summary["correct_at_1"])
+    if fixed_total <= 0:
+        raise ValueError("Consensus fixed-test total query count must be positive.")
+    fixed_top1_from_ranks = fixed_correct / fixed_total
+    if not np.isclose(fixed_top1, fixed_top1_from_ranks):
+        raise ValueError(
+            "Consensus fixed-test Top-1 mismatch between summary_accuracy and true_ranks "
+            f"({fixed_top1:.12f} vs {fixed_top1_from_ranks:.12f})."
+        )
+    return {
+        "cross_top1_mean": cross_top1_mean,
+        "cross_top1_sd": cross_top1_sd,
+        "cross_cos_mean": cross_cos_mean,
+        "cross_cos_sd": cross_cos_sd,
+        "fixed_top1": fixed_top1,
+        "fixed_mean_cosine": fixed_cos,
+        "fixed_correct_at_1": float(fixed_correct),
+        "fixed_total": float(fixed_total),
+        "fixed_mean_rank": fixed_rank_summary["mean_rank"],
+    }
+
+
+def load_kanakala_fixed_top1() -> float:
+    return _load_fixed_accuracy(
+        KANAKALA_FIXED_SUMMARY_PATH,
+        model_key=KANAKALA_FIXED_MODEL_KEY,
+        metric="embedding_cosine",
+    )
+
+
+def _original_pasgen_spec(fixed: bool) -> ModelSpec:
+    key = ORIGINAL_PASGEN_FIXED_MODEL_KEY if fixed else ORIGINAL_PASGEN_CROSSVAL_MODEL_KEY
+    return ModelSpec(key, ORIGINAL_PASGEN_LABEL)
+
+
+def _original_pasgen_filter(metric: str) -> TrueRanksFilter:
+    return TrueRanksFilter(
+        pred_range="500_3500",
+        wavenumber_range="500_3500",
+        metric=metric,
+        window="500-3500",
+    )
+
+
+def load_original_pasgen_fixed_top1(metric: str = "masked_cosine") -> pd.DataFrame:
+    path = ORIGINAL_PASGEN_FIXED_RESULTS_DIR / "true_ranks.csv"
+    if not path.exists():
+        raise FileNotFoundError(f"Original PASGeN fixed-test true-rank file not found: {path}")
+    frame = load_true_ranks(path)
+    summary = compute_top1_summary(
+        frame,
+        [_original_pasgen_spec(fixed=True)],
+        _original_pasgen_filter(metric),
+        bootstrap_iters=5000,
+        bootstrap_seed=0,
+        bootstrap_ci=95.0,
+    ).set_index("Model")
+    if summary.loc[ORIGINAL_PASGEN_LABEL, "total"] <= 0:
+        raise ValueError("Original PASGeN fixed-test Top-1 summary has zero rows.")
+    return summary
+
+
+def load_original_pasgen_fixed_mean_cosine() -> pd.DataFrame:
+    stats = compute_mean_self_metrics(
+        [_original_pasgen_spec(fixed=True)],
+        pred_range="500_3500",
+        wavenumber_range="500_3500",
+        metric="masked_cosine",
+        loss_function="mse_pearson",
+        pasgen_root=PASGEN_ROOT,
+        sigma=10.0,
+        bootstrap_iters=5000,
+        bootstrap_seed=0,
+        bootstrap_ci=95.0,
+    ).set_index("Model")
+    stats = stats.rename(
+        columns={
+            "mean_self_metric": "mean_cosine",
+            "bootstrap_se": "mean_cosine_se",
+        }
+    )
+    row = stats.loc[ORIGINAL_PASGEN_LABEL]
+    if not np.isfinite(row["mean_cosine"]) or not np.isfinite(row["mean_cosine_se"]):
+        raise ValueError("Original PASGeN fixed-test mean cosine could not be computed.")
+    return stats
+
+
+def load_original_pasgen_crossval_top1_stats(metric: str = "masked_cosine") -> pd.DataFrame:
+    path = ORIGINAL_PASGEN_CROSSVAL_RESULTS_DIR / "true_ranks.csv"
+    if not path.exists():
+        raise FileNotFoundError(f"Original PASGeN cross-validation true-rank file not found: {path}")
+    frame = load_true_ranks(path)
+    per_fold = compute_top1_by_fold(
+        frame,
+        [_original_pasgen_spec(fixed=False)],
+        _original_pasgen_filter(metric),
+    )
+    folds = set(per_fold["fold"].astype(int).tolist()) if not per_fold.empty else set()
+    if folds != set(range(1, 11)):
+        raise ValueError(f"Expected Original PASGeN folds 1-10, found {sorted(folds)}.")
+    return compute_crossval_top1_stats(per_fold)
+
+
+def load_original_pasgen_crossval_mean_cosine() -> pd.DataFrame:
+    return compute_crossval_mean_cosine(
+        ORIGINAL_PASGEN_CROSSVAL_RESULTS_DIR / "raw_mean_metrics.csv",
+        {ORIGINAL_PASGEN_LABEL: ORIGINAL_PASGEN_CROSSVAL_MODEL_KEY},
+        [ORIGINAL_PASGEN_LABEL],
+        metric="masked_cosine",
+    )
+
+
+def append_original_pasgen_fixed_stats(
+    fixed_top1: pd.DataFrame,
+    fixed_mean: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    if ORIGINAL_PASGEN_LABEL in fixed_top1.index:
+        raise ValueError(f"'{ORIGINAL_PASGEN_LABEL}' already exists in fixed Top-1 stats.")
+    if ORIGINAL_PASGEN_LABEL in fixed_mean.index:
+        raise ValueError(f"'{ORIGINAL_PASGEN_LABEL}' already exists in fixed mean-cosine stats.")
+    fixed_top1_out = pd.concat([fixed_top1, load_original_pasgen_fixed_top1()])
+    fixed_mean_out = pd.concat([fixed_mean, load_original_pasgen_fixed_mean_cosine()])
+    return fixed_top1_out, fixed_mean_out
 
 
 def build_crossval_summary_table(per_fold: pd.DataFrame, order: list[str]) -> str:
@@ -812,12 +1176,18 @@ def write_supporting_tables(
 
 
 def format_mcnemar_row(row: pd.Series) -> str:
+    def _format_p_value_for_table(value: float) -> str:
+        p_value = float(value)
+        if p_value < MCNEMAR_P_DISPLAY_THRESHOLD:
+            return "$<0.001$"
+        return f"{p_value:.1e}"
+
     delta = f"{row['delta_top1']:+.3f}"
     ci = f"[{row['ci_low']:+.3f}, {row['ci_high']:+.3f}]"
     n01 = int(row["n01"])
     n10 = int(row["n10"])
     discordant = int(row["discordant"])
-    p_value = f"{row['mcnemar_p']:.1e}"
+    p_value = _format_p_value_for_table(row["mcnemar_p"])
     return delta, ci, str(n01), str(n10), str(discordant), p_value
 
 
@@ -903,14 +1273,16 @@ def write_main_text_macros(
     mcnemar_stats: pd.DataFrame | None = None,
     descriptor_stats: Mapping[str, dict] | None = None,
     pretraining_stats: Mapping[str, dict] | None = None,
+    consensus_stats: Mapping[str, float] | None = None,
 ) -> None:
-    labels = {
+    labels = [
         "MPNN",
-        "DimeNet",
-        "Consensus",
+        "Original PASGeN",
+        "PaiNN",
+        "Chemprop-IR",
         "DFT (B3LYP/6-31G(d))",
         "GFN2-xTB",
-    }
+    ]
     missing = [label for label in labels if label not in fixed_top1.index]
     if missing:
         raise KeyError(f"Missing Top-1 stats for labels: {', '.join(missing)}")
@@ -946,12 +1318,60 @@ def write_main_text_macros(
         se_macro = _macro_name("FixedMeanCosineSE", label)
         lines.append(f"\\providecommand{{{se_macro}}}{{{mean_row['mean_cosine_se']:.3f}}}")
 
-    dimenet_over_mpnn = int(fixed_top1.loc["DimeNet", "correct_at_1"]
+    painn_over_mpnn = int(fixed_top1.loc["PaiNN", "correct_at_1"]
                             - fixed_top1.loc["MPNN", "correct_at_1"])
-    consensus_over_dimenet = int(fixed_top1.loc["Consensus", "correct_at_1"]
-                                 - fixed_top1.loc["DimeNet", "correct_at_1"])
-    lines.append(f"\\providecommand{{\\FixedCorrectDeltaDimeNetMinusMPNN}}{{{dimenet_over_mpnn}}}")
-    lines.append(f"\\providecommand{{\\FixedCorrectDeltaConsensusMinusDimeNet}}{{{consensus_over_dimenet}}}")
+    chemprop_over_painn = int(fixed_top1.loc["Chemprop-IR", "correct_at_1"]
+                                 - fixed_top1.loc["PaiNN", "correct_at_1"])
+    lines.append(f"\\providecommand{{\\FixedCorrectDeltaPaiNNMinusMPNN}}{{{painn_over_mpnn}}}")
+    lines.append(f"\\providecommand{{\\FixedCorrectDeltaChempropMinusPaiNN}}{{{chemprop_over_painn}}}")
+
+    if consensus_stats is not None:
+        required_consensus = {
+            "fixed_top1",
+            "fixed_correct_at_1",
+            "fixed_total",
+            "fixed_mean_rank",
+            "cross_top1_mean",
+            "cross_top1_sd",
+            "cross_cos_mean",
+            "cross_cos_sd",
+        }
+        missing_consensus = sorted(required_consensus - set(consensus_stats.keys()))
+        if missing_consensus:
+            raise KeyError(
+                "Consensus stats missing required fields: "
+                + ", ".join(missing_consensus)
+            )
+        consensus_top1 = float(consensus_stats["fixed_top1"])
+        consensus_correct = int(consensus_stats["fixed_correct_at_1"])
+        consensus_mean_rank = float(consensus_stats["fixed_mean_rank"])
+        lines.append(f"\\providecommand{{\\FixedTopOneConsensus}}{{{consensus_top1:.3f}}}")
+        lines.append(f"\\providecommand{{\\FixedCorrectCountConsensus}}{{{consensus_correct}}}")
+        lines.append(f"\\providecommand{{\\FixedTopOnePercentConsensus}}{{{_percent(consensus_top1):.1f}}}")
+        lines.append(f"\\providecommand{{\\FixedMeanRankConsensus}}{{{consensus_mean_rank:.3f}}}")
+
+        if "fixed_mean_cosine" in consensus_stats:
+            lines.append(
+                f"\\providecommand{{\\FixedMeanCosineConsensus}}{{{float(consensus_stats['fixed_mean_cosine']):.3f}}}"
+            )
+
+        painn_correct = int(fixed_top1.loc["PaiNN", "correct_at_1"])
+        lines.append(
+            f"\\providecommand{{\\FixedCorrectDeltaConsensusMinusPaiNN}}{{{consensus_correct - painn_correct}}}"
+        )
+
+        lines.append(
+            f"\\providecommand{{\\CrossTopOneConsensus}}{{{float(consensus_stats['cross_top1_mean']):.3f}}}"
+        )
+        lines.append(
+            f"\\providecommand{{\\CrossTopOneSDConsensus}}{{{float(consensus_stats['cross_top1_sd']):.3f}}}"
+        )
+        lines.append(
+            f"\\providecommand{{\\CrossMeanCosineConsensus}}{{{float(consensus_stats['cross_cos_mean']):.3f}}}"
+        )
+        lines.append(
+            f"\\providecommand{{\\CrossMeanCosineSDConsensus}}{{{float(consensus_stats['cross_cos_sd']):.3f}}}"
+        )
 
     if mean_rank is not None:
         mean_rank = mean_rank.set_index("Model") if "Model" in mean_rank.columns else mean_rank
@@ -1046,24 +1466,43 @@ def load_descriptor_feature_stats() -> dict[str, dict]:
 def build_main_performance_table(
     crossval_top1_stats: pd.DataFrame,
     crossval_mean_cosine: pd.DataFrame,
+    fixed_top1: Mapping[str, float],
     order: list[str],
 ) -> str:
     lines = [
-        "\\begin{tabular}{lcc}",
+        "\\begin{tabular}{lccc}",
         "\\toprule",
-        "Model & Top-1 (10-fold) & Cosine similarity \\\\ \\midrule",
+        "Model & Top-1 (10-fold) & Cosine similarity (10-fold) & Top-1 (fixed test) \\\\ \\midrule",
     ]
     for label in order:
-        if label not in crossval_top1_stats.index:
-            raise KeyError(f"No cross-validation Top-1 stats for '{label}'")
-        if label not in crossval_mean_cosine.index:
-            raise KeyError(f"No cross-validation cosine stats for '{label}'")
-        mean = crossval_top1_stats.loc[label, "mean"]
-        std = crossval_top1_stats.loc[label, "std"]
-        cos_mean = crossval_mean_cosine.loc[label, "mean_cosine"]
-        cos_std = crossval_mean_cosine.loc[label, "mean_cosine_std"]
+        has_cross_top1 = label in crossval_top1_stats.index
+        has_cross_cos = label in crossval_mean_cosine.index
+        has_fixed = label in fixed_top1
+
+        if has_cross_top1 != has_cross_cos:
+            raise KeyError(
+                f"Inconsistent cross-validation coverage for '{label}': "
+                f"Top-1 present={has_cross_top1}, cosine present={has_cross_cos}."
+            )
+        if not has_fixed:
+            raise KeyError(f"No fixed-test Top-1 value for '{label}'")
+        if not has_cross_top1 and label not in MAIN_PERFORMANCE_MISSING_CV_ALLOWED:
+            raise KeyError(f"Cross-validation values are required for '{label}'")
+
+        if has_cross_top1:
+            mean = crossval_top1_stats.loc[label, "mean"]
+            std = crossval_top1_stats.loc[label, "std"]
+            cos_mean = crossval_mean_cosine.loc[label, "mean_cosine"]
+            cos_std = crossval_mean_cosine.loc[label, "mean_cosine_std"]
+            top1_10fold = f"${mean:.3f} \\pm {std:.3f}$"
+            cosine_10fold = f"${cos_mean:.3f} \\pm {cos_std:.3f}$"
+        else:
+            top1_10fold = "-"
+            cosine_10fold = "-"
+        fixed_value = fixed_top1[label]
+        display_label = DISPLAY_LABEL_OVERRIDES.get(label, label)
         lines.append(
-            f"{label} & ${mean:.3f} \\pm {std:.3f}$ & ${cos_mean:.3f} \\pm {cos_std:.3f}$ \\\\"
+            f"{display_label} & {top1_10fold} & {cosine_10fold} & {fixed_value:.3f} \\\\"
         )
     lines.extend(["\\bottomrule", "\\end{tabular}"])
     return "\n".join(lines)
@@ -1119,6 +1558,7 @@ def _generate_tables_for_metric(stats_root: Path, tables_root: Path, metric: str
         mean_rank_path = fixed_dir / "mean_rank_summary.csv"
         mean_rank_df = pd.read_csv(mean_rank_path) if mean_rank_path.exists() else None
         crossval_mean_cosine = None
+        consensus_stats = None
         pretraining_stats = None
         if fixed_mean_path.exists():
             fixed_mean = load_dataframe(fixed_mean_path).rename(
@@ -1127,43 +1567,77 @@ def _generate_tables_for_metric(stats_root: Path, tables_root: Path, metric: str
                     "bootstrap_se": "mean_cosine_se",
                 }
             )
-            fixed_table = build_fixed_performance_table(
+            fixed_top1_for_performance, fixed_mean_for_performance = append_original_pasgen_fixed_stats(
                 fixed_top1,
                 fixed_mean,
+            )
+            fixed_table = build_fixed_performance_table(
+                fixed_top1_for_performance,
+                fixed_mean_for_performance,
                 FIXED_PERFORMANCE_ORDER,
             )
             write_text(tables_root / "fixed_performance.tex", fixed_table)
-            ordered_cv_top1 = crossval_top1_stats.loc[FIXED_PERFORMANCE_ORDER]
+            base_performance_order = [
+                label for label in FIXED_PERFORMANCE_ORDER if label != ORIGINAL_PASGEN_LABEL
+            ]
+            ordered_cv_top1 = pd.concat(
+                [
+                    crossval_top1_stats.loc[base_performance_order],
+                    load_original_pasgen_crossval_top1_stats(metric),
+                ]
+            ).reindex(FIXED_PERFORMANCE_ORDER)
             if crossval_raw_mean_path.exists():
                 model_key_lookup = cross_top1["model_key"].to_dict()
-                crossval_mean_cosine = compute_crossval_mean_cosine(
-                    crossval_raw_mean_path,
-                    model_key_lookup,
-                    FIXED_PERFORMANCE_ORDER,
-                )
+                crossval_mean_cosine = pd.concat(
+                    [
+                        compute_crossval_mean_cosine(
+                            crossval_raw_mean_path,
+                            model_key_lookup,
+                            base_performance_order,
+                        ),
+                        load_original_pasgen_crossval_mean_cosine(),
+                    ]
+                ).reindex(FIXED_PERFORMANCE_ORDER)
+                consensus_stats = load_consensus_stats_for_main_table()
+                kanakala_fixed_top1 = load_kanakala_fixed_top1()
+
+                main_cv_top1 = ordered_cv_top1.copy()
+                main_cv_top1.loc["Consensus", "mean"] = consensus_stats["cross_top1_mean"]
+                main_cv_top1.loc["Consensus", "std"] = consensus_stats["cross_top1_sd"]
+
+                main_cv_cosine = crossval_mean_cosine.copy()
+                main_cv_cosine.loc["Consensus", "mean_cosine"] = consensus_stats["cross_cos_mean"]
+                main_cv_cosine.loc["Consensus", "mean_cosine_std"] = consensus_stats["cross_cos_sd"]
+
+                main_fixed_top1 = {
+                    label: float(fixed_top1_for_performance.loc[label, "top1_accuracy"])
+                    for label in FIXED_PERFORMANCE_ORDER
+                }
+                main_fixed_top1["Consensus"] = float(consensus_stats["fixed_top1"])
+                main_fixed_top1["Contrastive learning baseline"] = float(kanakala_fixed_top1)
+
                 main_table = build_main_performance_table(
-                    ordered_cv_top1,
-                    crossval_mean_cosine,
-                    FIXED_PERFORMANCE_ORDER,
+                    main_cv_top1,
+                    main_cv_cosine,
+                    main_fixed_top1,
+                    MAIN_PERFORMANCE_ORDER,
                 )
                 write_text(tables_root / "main_performance.tex", main_table)
             descriptor_stats = load_descriptor_feature_stats()
-            summary_accuracy_df = load_summary_accuracy(metric)
-            if summary_accuracy_df is not None:
-                pretraining_stats = compute_pretraining_top1_stats(
-                    summary_accuracy_df,
-                    metric=metric,
-                )
+            # Pretraining-vs-scratch reporting was removed from the manuscript;
+            # keep main-text macros limited to scratch-model results.
+            pretraining_stats = None
             write_main_text_macros(
                 tables_root,
-                fixed_top1,
-                fixed_mean,
+                fixed_top1_for_performance,
+                fixed_mean_for_performance,
                 mean_rank=mean_rank_df,
                 crossval_top1_stats=ordered_cv_top1,
                 crossval_mean_cosine=crossval_mean_cosine,
                 mcnemar_stats=cross_mcnemar,
                 descriptor_stats=descriptor_stats,
                 pretraining_stats=pretraining_stats,
+                consensus_stats=consensus_stats,
             )
     write_supporting_tables(
         tables_root,

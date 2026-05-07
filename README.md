@@ -1,49 +1,89 @@
 # Evaluating 2D and 3D Graph Encoders for Infrared-Based Organic Structure Verification
 
+This repository contains the code to support the paper "Evaluating 2D and 3D
+Graph Encoders for Infrared-Based Organic Structure Verification".
+
 ## Setup
 
 ```bash
 make setup
+source .venv/bin/activate
+export PYTHONPATH="$PWD/src"
 ```
 
-This uses `uv` to create `.venv` and install dependencies. If you prefer a manual setup:
+Create a `.env` file in the repository root. A minimal example is:
 
 ```bash
-python3.9 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+PASGEN_DIR=$PWD
+CALCULATIONS_DIR=$PWD/pasgen_data
+PROCESSED_DATA_DIR=$PWD/data/processed
+ZENODO_RECORD=20069940
 ```
 
-## Repo layout
+## Data
 
-```
-src/pasgen/          # core code
-analysis/            # analysis outputs (generated)
-manuscript/          # LaTeX sources + figures/tables
-configs/             # pipeline configuration
-scripts/             # workflow entry points
-assets/              # static resources (embeddings)
-```
+The data and model archive is available from Zenodo record `20069940`. The
+pipeline downloads it automatically unless `pasgen_data/pasgen_upload.zip` is
+already present.
 
-## Data sources
+The archive contains prediction JSON files and trained checkpoints for:
 
-For full reproduction, you need two things:
+- `mpnn`
+- `painn`
+- `ensemble`
+- `chemprop_ir`
+- `original_pasgen`
 
-1) NIST raw data (not bundled):
-- `jdx/` and `mol/` directories (downloaded from NIST via the BeautifulSoup script linked in `10.1039/d3dd00254c`)
-- place them under `pasgen_data/jdx` and `pasgen_data/mol`
+The cross-validation results use the matching `_10_folds` directories.
 
-2) Paper artifacts (Zenodo, auto-downloaded):
-- prediction archive and xTB/DFT calculation bundle from Zenodo record `18471841`
+The archive does not include experimental spectra. Those are reconstructed
+locally from the supplied JDX/mol files when the manuscript pipeline runs.
 
-## Reproduce manuscript
-
-Run:
+## Reproduce the manuscript
 
 ```bash
 make paper
 ```
 
-`make paper` runs the full pipeline (`./scripts/run_manuscript_pipeline.sh`) and compiles `manuscript/build/`.
+This runs `scripts/run_manuscript_pipeline.sh` and then builds the LaTeX
+manuscript under `manuscript/build/`.
 
-If prediction/calculation artifacts are missing, the script downloads them from Zenodo automatically.
+To run only the analysis from existing predictions:
+
+```bash
+SKIP_PREDICTIONS=1 make paper
+```
+
+To skip xTB/DFT comparisons:
+
+```bash
+SKIP_CALC_MODELS=1 make paper
+```
+
+## Baselines
+
+The manuscript includes Chemprop-IR, the original PASGeN model, and a
+contrastive learning baseline. Their entry points are:
+
+```bash
+scripts/install_baseline_deps.sh
+scripts/run_chemprop_ir_benchmark.sh
+scripts/run_original_pasgen_benchmark.sh
+scripts/run_kanakala_clip_fixed_benchmark.sh
+```
+
+Chemprop-IR and the original PASGeN source snapshots are under `third_party/`.
+The contrastive learning baseline code is under
+`src/pasgen/baselines/kanakala_s2s/`.
+
+## Layout
+
+```text
+src/pasgen/     core code
+scripts/        workflow entry points
+configs/        pipeline configuration
+manuscript/     LaTeX sources, tables, and figures
+assets/         metadata and embeddings
+data/sample/    tiny smoke-test dataset
+third_party/    external baseline source snapshots
+```

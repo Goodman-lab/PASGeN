@@ -1,8 +1,11 @@
-\begin{tabular}{lcc}
+\begin{tabular}{lccc}
 \toprule
-Model & Top-1 (10-fold) & Cosine similarity \\ \midrule
-MPNN & $0.639 \pm 0.018$ & $0.893 \pm 0.003$ \\
-DimeNet & $0.744 \pm 0.012$ & $0.910 \pm 0.003$ \\
-Consensus & $0.751 \pm 0.011$ & $0.914 \pm 0.003$ \\
+Model & Top-1 (10-fold) & Cosine similarity (10-fold) & Top-1 (fixed test) \\ \midrule
+MPNN & $0.623 \pm 0.033$ & $0.888 \pm 0.006$ & 0.629 \\
+Original PASGeN & $0.598 \pm 0.019$ & $0.881 \pm 0.003$ & 0.625 \\
+PaiNN & $0.717 \pm 0.015$ & $0.904 \pm 0.004$ & 0.739 \\
+PaiNN+MPNN ensemble & $0.740 \pm 0.017$ & $0.911 \pm 0.004$ & 0.760 \\
+Chemprop-IR & $0.693 \pm 0.011$ & $0.902 \pm 0.003$ & 0.700 \\
+Contrastive learning baseline\cite{kanakalaSpectraStructureContrastive} & - & - & 0.519 \\
 \bottomrule
 \end{tabular}

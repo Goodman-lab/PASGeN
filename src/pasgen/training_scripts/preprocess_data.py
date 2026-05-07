@@ -605,7 +605,7 @@ def main():
         idx_inchi=3, idx_ir_id=0, idx_cas=1, idx_inchikey=4,
         idx_smiles=5,
         elem_attrs=elem_attrs,
-        use_3d=(args.encoder=='schnet3d' or args.encoder=='dimenet' or args.encoder=='cascade'),
+        use_3d=(args.encoder=='schnet3d' or args.encoder=='dimenet' or args.encoder=='cascade' or args.encoder=='painn'),
         geom_dir=args.geom_dir,
         all_conformers=args.all_conformers,
         consensus=args.consensus,

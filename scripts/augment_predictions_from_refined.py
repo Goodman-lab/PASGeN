@@ -3,8 +3,8 @@
 Augment PASGeN prediction JSONs with y_true + mask derived from refined spectra.
 
 This is required because the prediction artifacts in pasgen_upload.zip only
-contain x and y_pred. The analysis pipeline expects y_true + mask to compute
-retrieval accuracy.
+contain nist_id, x, and y_pred. The analysis pipeline expects y_true + mask to
+compute retrieval accuracy.
 """
 from __future__ import annotations
 

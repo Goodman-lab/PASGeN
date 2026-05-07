@@ -4,7 +4,7 @@ Fast plot pipeline (aggregate-only, no pairwise CSVs)
 =============================================================
 
 Adds optional --molecule_list / --subset_label:
-  - Only queries whose IDs appear in the list are evaluated (gallery is unchanged).
+  - Only queries whose IDs appear in the list are evaluated (candidate set is unchanged).
   - Outputs CSVs are suffixed with _<subset_label>.  NPZ writing is skipped on subset runs
     to avoid clobbering aggregate files used by global plots.
 
@@ -68,11 +68,10 @@ def phase_for_id(mol_id: int) -> str | None:
 
 PRETRAIN_PAIRS = [
     ("mpnn", "mpnn_pretrained"),
-    ("dimenet", "dimenet_pretrained"),
 ]
 
 REF_SUBDIR = "preds_ir_spectrum_normalized_pracht"
-REF_MODEL_FOR_MASKS = os.getenv('REF_MODEL_FOR_MASKS', 'dimenet_pretrained_dimenet_e128_h256_s32_b6')
+REF_MODEL_FOR_MASKS = os.getenv('REF_MODEL_FOR_MASKS', 'painn_painn_e128_h256_s32_i6_fix20260403')
 
 XTB_CALC_DIR = os.getenv(
     "XTB_CALC_DIR",
@@ -825,7 +824,7 @@ def main():
     ap = argparse.ArgumentParser(description="Fast plot pipeline (aggregate-only; no pairwise CSVs)")
     ap.add_argument('--pred_range', default='500_3500')
     ap.add_argument('--windows', default='500_1800,1000_1800,500_1800_2500_3500,500_3500,1250_1600,500_1600', help='comma list, e.g. 500_1800 or 500_1800_2500_3500')
-    ap.add_argument('--models', default='consensus_dimenet_mpnn,dimenet_pretrained_dimenet_e128_h256_s32,dimenet_pretrained_dimenet_e128_h256_s32_b6,mpnn_pretrained_mpnn_e128_h256_s32,mpnn_pretrained_mpnn_e128_h256_s32_m4,mpnn_mpnn_e128_h256_s32_m4,dimenet_dimenet_e128_h256_s32_b6,xtb_calc,dft_calc')
+    ap.add_argument('--models', default='painn_painn_e128_h256_s32_i6_fix20260403,mpnn_mpnn_e128_h256_s32_m4,chemprop_ir_published_experimental_recipe_single_model_mpnn_pretrained_fixed_split_gpu_full_prepmask_only,xtb_calc,dft_calc')
     ap.add_argument('--metrics', default='cosine,sis')
     ap.add_argument('--k_list', default='1,2,3,4,5,6,7,8,9,10')
     ap.add_argument('--out_dir', default='analysis/pipeline/data')

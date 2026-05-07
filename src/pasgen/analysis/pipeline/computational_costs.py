@@ -496,13 +496,13 @@ def cmd_plot(args: argparse.Namespace) -> None:
         ordered_labels.append('GFN2-xTB')
         values_seconds.append(combined_xtb)
 
-    dimenet_total = _fetch_total('dimenet')
-    if dimenet_total:
-        dimenet_combined = dimenet_total
+    painn_total = _fetch_total('painn')
+    if painn_total:
+        painn_combined = painn_total
         if conformer_total:
-            dimenet_combined += conformer_total
-        ordered_labels.append('DimeNet')
-        values_seconds.append(dimenet_combined)
+            painn_combined += conformer_total
+        ordered_labels.append('PaiNN')
+        values_seconds.append(painn_combined)
 
     if 'mpnn' in totals:
         ordered_labels.append(totals['mpnn']['label'])

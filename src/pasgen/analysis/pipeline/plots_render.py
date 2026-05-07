@@ -180,10 +180,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument('--bootstrap_iters', type=int, default=1000)
     ap.add_argument('--bootstrap_ci', type=float, default=95.0)
     ap.add_argument('--bootstrap_seed', type=int, default=0)
-    ap.add_argument('--did_model_3d', default='dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff',
-                    help='Model considered as A in DiD (e.g., dimenet_pretrained)')
-    ap.add_argument('--did_model_2d', default='mpnn_pretrained_mpnn_e128_h256_s32_m4_mmff',
-                    help='Model considered as B in DiD (e.g., mpnn_pretrained)')
+    ap.add_argument('--did_model_3d', default='painn_painn_e128_h256_s32_i6_fix20260403',
+                    help='Model considered as A in difference-in-differences analyses (for example, PaiNN).')
+    ap.add_argument('--did_model_2d', default='mpnn_mpnn_e128_h256_s32_m4',
+                    help='Model considered as B in difference-in-differences analyses (for example, MPNN).')
     return ap
 
 

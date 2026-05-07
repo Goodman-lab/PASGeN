@@ -55,13 +55,13 @@ try:
 except Exception:  # pragma: no cover - PIL optional
     HAS_PIL = False
 
-DEFAULT_MPNN_MODEL = "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds"
-DEFAULT_DIMENET_MODEL = "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds"
+DEFAULT_MPNN_MODEL = "mpnn_mpnn_e128_h256_s32_m4_10_folds"
+DEFAULT_PAINN_MODEL = "painn_painn_e128_h256_s32_i6_10_folds_fix20260403"
 DEFAULT_METRIC = "masked_cosine"
 DEFAULT_PRED_RANGE = "500_3500"
 DEFAULT_WINDOW = "500_3500"
 DEFAULT_OUTPUT_DIR = Path("analysis/pipeline/plots/comparison_plots")
-DEFAULT_TRUE_RANKS = Path("analysis/pipeline/data/true_ranks.csv")
+DEFAULT_TRUE_RANKS = Path("analysis/pipeline/data_painn_manuscript/true_ranks.csv")
 CALCULATIONS_DIR = os.getenv("CALCULATIONS_DIR")
 DEFAULT_MOLS_DIR = (
     Path(CALCULATIONS_DIR) / "mols"
@@ -70,8 +70,8 @@ DEFAULT_MOLS_DIR = (
 )
 
 MODEL_DISPLAY = {
-    "mpnn_pretrained_mpnn_e128_h256_s32_m4_10_folds": "MPNN",
-    "dimenet_pretrained_dimenet_e128_h256_s32_b6_mmff_10_folds": "DimeNet",
+    "mpnn_mpnn_e128_h256_s32_m4_10_folds": "MPNN",
+    "painn_painn_e128_h256_s32_i6_10_folds_fix20260403": "PaiNN",
 }
 
 DEFAULT_STRUCTURE_COORDS = (0.6, 0.5)
@@ -422,6 +422,8 @@ def plot_comparison(
     )
     fig.tight_layout()
     fig.savefig(out_path, dpi=200)
+    if out_path.suffix.lower() == ".pdf":
+        fig.savefig(out_path.with_suffix(".png"), dpi=200)
     plt.close(fig)
 
 
@@ -517,8 +519,12 @@ def plot_combined_comparison(
     else:
         fig.tight_layout()
     fig.savefig(out_path, dpi=200)
+    if out_path.suffix.lower() == ".pdf":
+        fig.savefig(out_path.with_suffix(".png"), dpi=200)
     plt.close(fig)
     print(f"[write] {out_path}")
+    if out_path.suffix.lower() == ".pdf":
+        print(f"[write] {out_path.with_suffix('.png')}")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -531,7 +537,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="One or more true structure IDs. If omitted, plots are generated for the full test set.",
     )
     parser.add_argument("--mpnn-model", default=DEFAULT_MPNN_MODEL, help="MPNN model identifier.")
-    parser.add_argument("--dimenet-model", default=DEFAULT_DIMENET_MODEL, help="DimeNet++ model identifier.")
+    parser.add_argument("--painn-model", dest="dimenet_model", default=DEFAULT_PAINN_MODEL, help="PaiNN model identifier.")
+    parser.add_argument("--dimenet-model", dest="dimenet_model", help=argparse.SUPPRESS)
     parser.add_argument("--metric", default=DEFAULT_METRIC, choices=["masked_cosine", "masked_cauchy", "masked_sis"])
     parser.add_argument("--pred_range", default=DEFAULT_PRED_RANGE)
     parser.add_argument("--loss_function", default="mse_pearson")
@@ -642,7 +649,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             print(f"[warn] true ID {true_id} not found in MPNN batch.")
             return None
         if true_id not in dim_map:
-            print(f"[warn] true ID {true_id} not found in DimeNet batch.")
+            print(f"[warn] true ID {true_id} not found in PaiNN batch.")
             return None
 
         base = payload_base_cache.get(true_id)

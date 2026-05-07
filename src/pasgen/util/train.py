@@ -18,6 +18,7 @@ from pasgen.method.mol_encoder import (
     MPNN,
     MPNNStateEncoder,
     DimeNetPlusPlusEncoder,
+    PaiNNEncoder,
 )
 
 import dotenv
@@ -360,8 +361,18 @@ def load_encoder(
             cutoff=5.0,
             dim_state=dim_state_emb
         )
+    elif encoder == 'painn':
+        mol_encoder = PaiNNEncoder(
+            hidden_channels=painn_hidden,
+            out_emb_channels=dim_emb,
+            num_interactions=painn_interactions,
+            num_rbf=painn_num_rbf,
+            cutoff=painn_cutoff,
+            max_num_neighbors=painn_max_neighbors,
+            dim_state=dim_state_emb,
+        )
     else:
-        raise ValueError(f"Invalid encoder: {encoder}. Supported: mpnn, dimenet.")
+        raise ValueError(f"Invalid encoder: {encoder}. Supported: mpnn, dimenet, painn.")
     return mol_encoder
 
 def snapshot_run(save_dir: str, args, metadata_path: str):
@@ -374,7 +385,9 @@ def snapshot_run(save_dir: str, args, metadata_path: str):
     # record git commit hash
     try:
         git_hash = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"]
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(REPO_ROOT),
+            stderr=subprocess.DEVNULL,
         ).decode("ascii").strip()
     except Exception:
         git_hash = "UNKNOWN"
